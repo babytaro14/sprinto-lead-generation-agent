@@ -130,6 +130,31 @@ def g2_slug_matches(name, link):
     return bool(m) and m.group(1).replace("-", "").lower() in name_keys(name)
 
 
+def certificate_search(conn, site, name):
+    """What a search of the company's own site says: {customer, frameworks, claim, quote, url}, "unclear" or None."""
+    own, unclear = registrable(site), False
+    results = search.serper(conn, f"site:{own} SOC 2", num=10)
+    if results is None and search.serper_enabled():
+        return "unclear"                       # the search budget is used up: not looked at is not "none"
+    for r in results or []:
+        host = (urlsplit(r["link"]).hostname or "").lower()
+        url = r["link"] if registrable(host) == own else f"https://{site}/"
+        text = f"{r['title']}. {r['snippet']}"
+        out = {"customer": False, "frameworks": [], "claim": "", "quote": "", "url": url}
+        if re.search(r"\b(?:powered )?by sprinto\b", text, re.I) and re.search(r"trust|security|controls", r["title"], re.I):
+            return {**out, "customer": True}
+        for part in re.split(r"(?<=[.!?])\s+", text):
+            if re.search(r"soc\s*2\s*[-:]\s*system description", part, re.I):      # the name of a control, listed before any audit
+                unclear = True
+                continue
+            # On their own security or trust page, naming the certificate is enough; elsewhere they must claim it.
+            own_page = re.search(r"trust (?:cent(?:er|re)|hub)|^security\b", r["title"], re.I) and re.search(r"\bsoc\s*-?\s*(?:2|ii)\b|\biso\b[^.]{0,8}27001", part, re.I)
+            if (own_page or E.CLAIMS_CERTIFICATE.search(part)) and E.self_attested(part, "security" if own_page else "", name):
+                fw = [f for f in ("SOC 2", "ISO 27001") if f[:3].lower() in part.lower()]
+                return {**out, "frameworks": fw, "claim": part, "quote": f"Search result \"{r['title']}\": {part}"}
+    return "unclear" if unclear else None
+
+
 class Investigation:
     def __init__(self, conn, company, log=print):
         self.conn, self.c, self.log = conn, company, log
@@ -442,27 +467,19 @@ class Investigation:
         """Writing "you need SOC 2" to a company that has it, or that already uses Sprinto, is the worst mistake here. So
         before one is passed on: its own /security page, then a search of its own site only. Trust centres are often
         drawn by script and read as empty, but the search result still carries their words."""
-        own = registrable(self.host)
         self.attempts = MAX_EXTRA_FETCHES + 1 - 2        # two pages of its own, whatever the research used
         self.read(f"https://{self.host}/security", "security")
         settled = lambda: self.ev["compliance"]["value"] == "certified" and self.ev["compliance"]["self_attested"]  # noqa: E731
         if settled():
             return
-        for r in search.serper(self.conn, f"site:{own} SOC 2", num=10) or []:
-            host = (urlsplit(r["link"]).hostname or "").lower()
-            url = r["link"] if registrable(host) == own else f"https://{self.host}/"
-            text = f"{r['title']}. {r['snippet']}"
-            if re.search(r"\b(?:powered )?by sprinto\b", text, re.I) and re.search(r"trust|security|controls", r["title"], re.I):
-                E.merge_compliance(self.ev, None, [], "Sprinto", "", url)
-                return
-            for part in re.split(r"(?<=[.!?])\s+", text):
-                # On their own security or trust page, naming the certificate is enough; elsewhere they must claim it.
-                own_page = re.search(r"trust (?:cent(?:er|re)|hub)|^security\b", r["title"], re.I) and re.search(r"\bsoc\s*-?\s*(?:2|ii)\b|\biso\b[^.]{0,8}27001", part, re.I)
-                if (own_page or E.CLAIMS_CERTIFICATE.search(part)) and E.self_attested(part, "security" if own_page else "", self.name):
-                    fw = [f for f in ("SOC 2", "ISO 27001") if f[:3].lower() in part.lower()]
-                    E.merge_compliance(self.ev, "certified", fw, None, f"Search result \"{r['title']}\": {part}", url, "api")
-                    self.ev["compliance"].update(self_attested=True, self_quote=part[:300], self_url=url)
-                    return
+        found = certificate_search(self.conn, self.host, self.name)
+        if found == "unclear":
+            self.ev["compliance"].update(value=None, evidence=[])      # a control list proves neither yes nor no
+        elif found and found["customer"]:
+            E.merge_compliance(self.ev, None, [], "Sprinto", "", found["url"])
+        elif found:
+            E.merge_compliance(self.ev, "certified", found["frameworks"], None, found["quote"], found["url"], "api")
+            self.ev["compliance"].update(self_attested=True, self_quote=found["claim"][:300], self_url=found["url"])
 
     def decision_gaps(self, stage):
         self.settle_negatives()

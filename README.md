@@ -60,7 +60,7 @@ This writes the graded test report to `reports/test-report.md`: over 380 checks 
 
 ### Too few companies?
 
-`python -m leadengine run --further` looks back a year across more industries, and at job ads for a first security or compliance hire. The scoring and the 70-point bar are the same. Before any company is passed on, its own site is searched once more for a certificate, because many trust centres cannot be read directly.
+`python -m leadengine run --further` looks back a year across more industries, and at job ads for a first security or compliance hire. It also reads a public list of the software companies Y Combinator funded, keeping those that are hiring and have 20–200 people. The list never supplies a funding round: that still needs a news story. The scoring and the 70-point bar are the same. Before any company is passed on, its own site is searched once more for a certificate, because many trust centres cannot be read directly.
 
 ### The public link
 

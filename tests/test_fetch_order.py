@@ -155,6 +155,7 @@ def test_a_last_search_of_their_own_site_finds_a_certificate_or_a_sprinto_custom
             ({"title": "Trust Center", "snippet": "We are excited to announce that Acme has achieved SOC 2 Type 2 compliance."}, "Already certified (SOC 2)"),
             ({"title": "Security", "snippet": "We adhere to the highest standards, including SOC 2 Type 2, and ISO/IEC 27001:2022."}, "Already certified (SOC 2"),
             ({"title": "Trust Center", "snippet": "SOC 2 is in progress."}, None),
+            ({"title": "Trust Center", "snippet": "SOC 2 - System Description. Complete a description of your system."}, None),
             ({"title": "Product updates", "snippet": "AICPA SOC 2 Type II audited"}, "Already certified (SOC 2)"),
             ({"title": "Acme Security Controls | By Sprinto", "snippet": "Explore the controls. Powered by Sprinto."}, "Already a Sprinto customer"),
             ({"title": "What is SOC 2? | Acme blog", "snippet": "Your vendors should be SOC 2 compliant."}, None)]:

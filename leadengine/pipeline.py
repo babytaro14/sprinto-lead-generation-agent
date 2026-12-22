@@ -455,6 +455,60 @@ def collect_further(conn, log):
     return items
 
 
+DIRECTORY = "https://yc-oss.github.io/api/tags/saas.json"      # a public list of the software companies Y Combinator funded
+_ASKED = re.compile(r"health|fintech|financ|bank|insur|legal|hr\b|human resources|payroll|security|compliance|government|enterprise|"
+                    r"infrastructure|data|procurement|accounting", re.I)      # fields whose buyers ask for a certificate
+
+
+def collect_directory(conn, log, stats, limit=30):
+    """Small, hiring companies from the directory. The list says nothing about certificates or rounds, so each company's
+    own site is searched for a certificate first, and a round counts only when a story from the past year names it."""
+    entries = db.cache_get(conn, "directory:saas", 86400)
+    if entries is None:
+        try:
+            code, data = fetch.get_json(DIRECTORY)
+        except Exception:
+            code, data = 0, None
+        if code != 200 or not isinstance(data, list):
+            log("Startup directory: not available")
+            return 0
+        keep = ("name", "website", "url", "one_liner", "team_size", "isHiring", "status", "tags", "industries", "batch")
+        entries = [{k: e.get(k) for k in keep} for e in data if isinstance(e, dict)]
+        db.cache_put(conn, "directory:saas", entries)
+    seen = {r[0] for r in conn.execute("SELECT item_key FROM feed_item WHERE source='yc_directory'")}
+    names = {norm_name(r[0]) for r in conn.execute("SELECT name FROM company WHERE name IS NOT NULL")}
+    fits = [e for e in entries if e["status"] == "Active" and e["isHiring"] and e["name"] and e["website"] and e["url"] not in seen
+            and 20 <= (e["team_size"] or 0) <= 200 and norm_name(e["name"]) not in names]
+    asked = lambda e: bool(_ASKED.search(" ".join([*(e["tags"] or []), *(e["industries"] or []), e["one_liner"] or ""])))   # noqa: E731
+    fits.sort(key=lambda e: (not asked(e), abs(e["team_size"] - 60)))
+    looked, certified, added = 0, 0, 0
+    for e in fits:
+        if added >= limit:
+            break
+        try:
+            host = db.normalize_website(e["website"])
+        except ValueError:
+            continue
+        looked += 1
+        found, cid, why = research.certificate_search(conn, host, e["name"]), None, None
+        if isinstance(found, dict):
+            certified += 1
+            why = "already a Sprinto customer" if found["customer"] else "already certified: " + found["quote"][:200]
+        else:
+            r = funding_story(conn, e["name"])
+            st = ingest.stage_from_title(r["title"]) if r else None
+            cid, new = db.add_company(conn, host, e["name"], "yc_directory", r["link"] if r else e["url"],
+                                      r["title"] if r else None, st, ingest.amount_from_title(r["title"]) if r else None)
+            added += new
+        conn.execute("INSERT OR IGNORE INTO feed_item(source, item_key, title, link, company_name, status, skip_reason, company_id) "
+                     "VALUES ('yc_directory',?,?,?,?,?,?,?)", (e["url"], (e["one_liner"] or e["name"])[:300], e["url"], e["name"],
+                                                             "skipped" if why else "resolved", why, cid))
+        conn.commit()
+    stats.update(directory_checked=looked, directory_certified=certified, directory_added=added)
+    log(f"Startup directory: {len(fits)} hiring companies of 20-200 people; {looked} looked at, {certified} already certified, {added} to research")
+    return added
+
+
 def run_further(path=None, limit=25):
     if not _lock.acquire(blocking=False):
         return None
@@ -472,6 +526,7 @@ def run_further(path=None, limit=25):
                 cands = stage1(conn, collect_further(conn, log), log, stats)
                 cands.sort(key=lambda c: c["source"] != "job_ad")          # the clearest need first
                 add_candidates(conn, cands, run_id, log, stats)
+                collect_directory(conn, log, stats, limit)
                 for r in db.rows(conn.execute("SELECT id FROM company WHERE status='new' ORDER BY id LIMIT ?", (limit,))):
                     try:
                         research.research(conn, r["id"], log)

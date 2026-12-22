@@ -25,6 +25,36 @@ def scoring(conn):
     return out
 
 
+REASONS = (("Already", "Already certified"), ("Company size", "Too big or too small"), ("Not Series", "Wrong funding stage"),
+           ("Not B2B", "Not business software"), ("Compliance-automation", "Sells what Sprinto sells"), ("Wrong website", "Wrong website matched"),
+           ("Score", "Too little evidence of need"))
+SOURCES = {"google_news": "Google News", "tavily_news": "News search", "job_ad": "Compliance and security job ads",
+           "yc_directory": "Startup directory (Y Combinator)", "paste": "Added by hand", "manual": "Added by hand"}
+
+
+def ruled_out(conn):
+    """The engine's own reasons, grouped, so "SOC 2" and "SOC 2, ISO 27001" are one line."""
+    out = {}
+    for (why,) in conn.execute("SELECT COALESCE(disqualifier, drop_reason) FROM company WHERE status='dropped'"):
+        label = next((b for a, b in REASONS if (why or "").startswith(a)), "Another reason")
+        if (why or "").startswith(("Already a Sprinto", "Existing Sprinto")):
+            label = "Already a Sprinto customer"
+        out[label] = out.get(label, 0) + 1
+    early = conn.execute("SELECT COUNT(*) FROM feed_item WHERE source='yc_directory' AND skip_reason LIKE 'already %'").fetchone()[0]
+    return {"why": [{"why": k, "n": n} for k, n in sorted(out.items(), key=lambda x: -x[1])], "early": early}
+
+
+def by_source(conn):
+    out = {}
+    for r in conn.execute("SELECT source, status, icp_fit FROM company"):
+        s = (r["source"] or "").removesuffix("_roundup")
+        row = out.setdefault(SOURCES.get(s, "News feeds"), {"checked": 0, "dropped": 0, "fit": 0})
+        row["checked"] += 1
+        row["dropped"] += r["status"] == "dropped"
+        row["fit"] += bool(r["icp_fit"])
+    return [{"source": k, **v} for k, v in sorted(out.items(), key=lambda x: (-x[1]["fit"], -x[1]["checked"]))]
+
+
 def state(conn):
     rep = report()
     if rep:
@@ -44,8 +74,7 @@ def state(conn):
     return {"report": rep, "scoring": scoring(conn), "dataset": db.dataset(conn), "inr": rate,
             "funnel": {"checked": q("SELECT COUNT(*) FROM company"), "dropped": q("SELECT COUNT(*) FROM company WHERE status='dropped'"),
                        "fit": q("SELECT COUNT(*) FROM company WHERE icp_fit=1"),
-                       "why": db.rows(conn.execute("SELECT disqualifier AS why, COUNT(*) AS n FROM company WHERE disqualifier IS NOT NULL "
-                                                   "GROUP BY disqualifier ORDER BY n DESC LIMIT 8"))},
+                       **ruled_out(conn), "sources": by_source(conn)},
             "cost": {"runs": len(costs), "run_usd": round(statistics.mean(costs), 4) if costs else None,
                      "conversations_usd": round(talk, 4), "meetings": meetings,
                      "meeting_usd": round(talk / meetings, 4) if meetings and talk else None},

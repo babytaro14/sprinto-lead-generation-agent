@@ -23,6 +23,7 @@ function notice(msg, bad) {
   clearTimeout(notice.t); notice.t = setTimeout(() => (n.hidden = true), bad ? 9000 : 4000);
 }
 function sourceName(u, news) {
+  if (/ycombinator\.com\/companies/.test(u)) return "startup directory";
   if (u === news) return "funding news";
   const x = u.toLowerCase();
   if (/greenhouse|lever\.co|ashby|workable|career|\/jobs?\b/.test(x)) return "careers page";
