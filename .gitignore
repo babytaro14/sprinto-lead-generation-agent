@@ -1,0 +1,8 @@
+.env
+outreach.env
+data/
+.venv/
+__pycache__/
+*.db
+.pytest_cache/
+.taste-skill/

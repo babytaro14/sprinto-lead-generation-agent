@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {"name": "demo", "runtimeExecutable": ".venv/bin/python", "runtimeArgs": ["-m", "leadengine", "demo", "--port", "8001"], "port": 8001},
+    {"name": "live", "runtimeExecutable": ".venv/bin/python", "runtimeArgs": ["-m", "leadengine", "serve", "--port", "8000"], "port": 8000}
+  ]
+}

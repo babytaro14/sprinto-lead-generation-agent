@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead engine</title>
+<link rel="stylesheet" href="/static/font.css">
+<link rel="stylesheet" href="/static/app.css?v=8">
+</head>
+<body>
+<header class="bar">
+  <a class="brand ts-title" href="/">Lead engine</a>
+  <nav class="menu" aria-label="Views">
+    <a href="#review" data-view="review">Review <span id="n-review"></span></a>
+    <a href="#leads" data-view="leads">Leads</a>
+    <a href="#replies" data-view="replies">Replies <span id="n-replies"></span></a>
+    <a href="#meetings" data-view="meetings">Meetings</a>
+    <a href="#learning" data-view="learning">Learning</a>
+    <a href="#runs" data-view="runs">Runs</a>
+    <a href="#rubric" data-view="rubric">Rubric</a>
+  </nav>
+  <div class="state">
+    <p id="state-line" class="quiet">Loading…</p>
+    <button type="button" id="run-now" class="plain">Run now</button>
+  </div>
+</header>
+<p id="notice" class="notice" role="status" hidden></p>
+
+<main>
+  <!-- REVIEW: one draft at a time, evidence beside the decision, the queue at the edge -->
+  <section id="view-review" class="view" hidden>
+    <div id="review-empty" class="empty" hidden>
+      <h1 class="ts-title">Nothing waiting for review</h1>
+      <p>Drafts appear here after a run finds a qualified company with a contact. Start one with <b>Run now</b>, or paste websites on the Leads page.</p>
+    </div>
+    <article id="review-item" class="ts-inbox" hidden>
+      <h1 class="title" id="r-title"></h1>
+      <div class="work">
+        <p class="who" id="r-who"></p>
+        <div class="claims" id="r-messages" hidden></div>
+        <label class="field">Subject<input id="r-subject" autocomplete="off"></label>
+        <label class="field">Email<textarea id="r-body" rows="10"></textarea></label>
+        <label class="field" id="why-field" hidden>Why did you change it? <span class="quiet">(one line; the drafter learns from it)</span><input id="r-why-input" autocomplete="off" maxlength="300" placeholder="e.g. lead with their SOC 2 job post, not the funding round"></label>
+        <p class="meter" id="r-meter"></p>
+        <p class="held" id="r-held" hidden></p>
+      </div>
+      <div class="detail">
+        <section class="claims">
+          <h2>What the email claims, and where it comes from</h2>
+          <ol id="r-claims"></ol>
+        </section>
+        <section class="why">
+          <h2>Why this lead</h2>
+          <p id="r-why"></p>
+          <p id="r-summary" class="quiet"></p>
+          <p id="r-learned" class="quiet"></p>
+        </section>
+      </div>
+      <div class="actions">
+        <button type="button" class="ts-button" id="a-approve">Approve this text</button>
+        <button type="button" class="plain" id="a-save">Save edit</button>
+        <button type="button" class="plain" id="a-reject-open">Reject and redraft</button>
+        <div class="reject" id="reject-box" hidden>
+          <fieldset>
+            <legend>What was wrong?</legend>
+            <div id="reject-tags" class="tags"></div>
+          </fieldset>
+          <label class="field">Why are you rejecting it? <span class="quiet">(the redraft and future drafts use this)</span><input id="reject-note" autocomplete="off"></label>
+          <button type="button" class="plain danger" id="a-reject">Reject and write a new draft</button>
+          <button type="button" class="plain" id="a-reject-cancel">Cancel</button>
+        </div>
+        <section class="send" id="send-box">
+          <h2>Before sending</h2>
+          <dl id="send-facts"></dl>
+          <ul id="send-checks" class="checks"></ul>
+          <label class="tick" id="override-row" hidden><input type="checkbox" id="override-facts"> Send anyway: I checked the held claims myself</label>
+          <button type="button" class="plain go" id="a-send">Send</button>
+        </section>
+      </div>
+      <aside class="scope" aria-label="Review queue">
+        <p class="pos" id="r-pos"></p>
+        <ol id="r-queue" class="queue"></ol>
+        <p class="quiet keys">Keys: J next · K previous</p>
+      </aside>
+    </article>
+  </section>
+
+  <!-- LEADS: ranked index beside the selected company's evidence -->
+  <section id="view-leads" class="view" hidden>
+    <div class="leads-top">
+      <h1 class="ts-title">Leads</h1>
+      <form id="paste-form" class="paste">
+        <label class="field">Add companies by website<textarea id="paste-text" rows="2" placeholder="acme.com, northwind.io"></textarea></label>
+        <button class="plain" type="submit">Add and research</button>
+      </form>
+    </div>
+    <section id="unresolved" class="unresolved" hidden>
+      <h2>Website not found <span id="unresolved-n" class="quiet"></span></h2>
+      <p class="quiet">These passed the news filter, but no website could be confirmed, so nothing was guessed. Add the company's own website to research it, or dismiss it.</p>
+      <ul id="unresolved-list" class="unresolved-list"></ul>
+    </section>
+    <div class="directory">
+      <div class="index">
+        <div class="filters" role="group" aria-label="Filter">
+          <button type="button" class="chip on" data-filter="fit">Fit</button>
+          <button type="button" class="chip" data-filter="all">All</button>
+          <button type="button" class="chip" data-filter="review">Needs review</button>
+          <button type="button" class="chip" data-filter="flagged">Flagged</button>
+          <button type="button" class="chip" data-filter="dropped">Dropped</button>
+          <a class="quiet export" href="/api/export/companies.csv">Export CSV</a>
+        </div>
+        <div class="scroll-x"><table class="grid leads">
+          <thead><tr><th>#</th><th>Company</th><th class="num">Score</th><th>Why</th><th>Contact</th><th>Status</th></tr></thead>
+          <tbody id="leads-body"></tbody>
+        </table></div>
+        <p id="leads-empty" class="quiet" hidden>No companies yet.</p>
+      </div>
+      <aside class="inspector" id="inspector" aria-live="polite"><p class="quiet">Select a company to see its evidence.</p></aside>
+    </div>
+  </section>
+
+  <!-- REPLIES -->
+  <section id="view-replies" class="view" hidden>
+    <h1 class="ts-title">Replies</h1>
+    <div class="two">
+      <form id="reply-form" class="stack">
+        <h2>Paste a reply</h2>
+        <label class="field">From company<select id="reply-company"></select></label>
+        <label class="field">Reply text<textarea id="reply-body" rows="6"></textarea></label>
+        <button class="plain" type="submit">Label it</button>
+        <p class="quiet">Opt-outs and bounces are caught by rules first and always win over the model.</p>
+      </form>
+      <div class="stack">
+        <h2>Inbox and follow-ups</h2>
+        <p class="quiet">Replies to the demo emails in your Gmail are picked up on each run, or now. <span id="reply-auto"></span></p>
+        <p class="row"><button type="button" class="plain" id="check-gmail">Check Gmail now</button>
+          <button type="button" class="plain" id="run-followups">Draft due follow-ups</button></p>
+        <p id="reply-result" class="quiet"></p>
+      </div>
+    </div>
+    <div class="scroll-x"><table class="grid replies">
+      <thead><tr><th>Company</th><th>Label</th><th>Reply</th><th>Next step</th></tr></thead>
+      <tbody id="replies-body"></tbody>
+    </table></div>
+  </section>
+
+  <!-- LEARNING -->
+  <section id="view-learning" class="view" hidden>
+    <h1 class="ts-title">Learning</h1>
+    <p id="simulated" class="held" hidden></p>
+    <h2>Is it working?</h2>
+    <ol id="funnel" class="funnel"></ol>
+    <p id="results-sum" class="quiet"></p>
+    <p id="learn-sum" class="lede"></p>
+    <figure class="chart">
+      <svg id="chart" role="img" aria-labelledby="chart-cap"></svg>
+      <figcaption id="chart-cap">Disagreement per reviewed email: 0 = approved untouched, otherwise the share of text you changed, 100 = rejected. The line is the rolling mean of 5; the dashed line is the goal of 15.</figcaption>
+    </figure>
+    <h2>Each week, by who the email went to</h2>
+    <p class="quiet" id="weekly-note"></p>
+    <div class="scroll-x"><table class="grid"><thead><tr><th>Week</th><th>Recipient</th><th class="num">Emails</th><th class="num">Score</th><th class="num">Edited</th><th class="num">How much</th><th class="num">Rejected</th><th>Parts changed</th></tr></thead>
+      <tbody id="weekly-body"></tbody></table></div>
+    <div class="two">
+      <section class="stack">
+        <h2>Style rules</h2>
+        <p class="quiet">Proposed from edits that recur in two or more emails. Only approved rules reach the drafter.</p>
+        <ul id="rules" class="list"></ul>
+      </section>
+      <section class="stack">
+        <h2>Recent edits</h2>
+        <ul id="edits" class="list"></ul>
+      </section>
+    </div>
+    <div class="two">
+      <section class="stack">
+        <h2>Fixed rules</h2>
+        <p class="quiet">These must hold every time, so they are enforced in code and never learned from edits.</p>
+        <ul id="fixed-rules" class="list"></ul>
+      </section>
+      <section class="stack">
+        <h2>Existing customers</h2>
+        <p class="quiet">Never cold-emailed. Research drops them and sending refuses them.</p>
+        <form id="cust-form" class="row"><input id="cust-value" placeholder="customer.com, another.io" aria-label="Customer websites"><button class="plain">Add</button></form>
+        <ul id="customers" class="list"></ul>
+      </section>
+    </div>
+    <div class="two">
+      <section class="stack">
+        <h2>Do-not-email list</h2>
+        <form id="sup-form" class="row"><input id="sup-value" placeholder="name@company.com or company.com" aria-label="Email or domain"><button class="plain">Add</button></form>
+        <ul id="suppression" class="list"></ul>
+      </section>
+      <section class="stack">
+        <h2>Audit log</h2>
+        <ul id="audit" class="list small"></ul>
+      </section>
+    </div>
+  </section>
+
+  <!-- MEETINGS -->
+  <section id="view-meetings" class="view" hidden>
+    <h1 class="ts-title">Meetings</h1>
+    <p class="lede" id="meet-lede"></p>
+    <div class="stack">
+      <ul id="bookings" class="list runs meet-list"></ul>
+      <div id="booking-detail" class="stack"><p class="quiet">Select a conversation to see each step and the state after it.</p></div>
+    </div>
+    <h2>CRM</h2>
+    <div class="row"><p id="zoho-line" class="quiet"></p><button type="button" id="zoho-sync" class="plain" hidden>Copy to Zoho now</button></div>
+    <div class="scroll-x"><table class="grid"><thead><tr><th>Company</th><th>Contact</th><th>Stage</th><th>Meeting</th><th>Note</th><th>Updated</th><th>Zoho</th></tr></thead>
+      <tbody id="crm-body"></tbody></table></div>
+    <div class="two">
+      <section class="stack">
+        <h2>Tools the agent can call</h2>
+        <ul id="tool-list" class="list small"></ul>
+      </section>
+      <section class="stack">
+        <h2>When a tool fails</h2>
+        <p class="quiet">Decided once, per tool, before the build: would trying again help, and does a later step need it?</p>
+        <div class="scroll-x"><table class="grid"><thead><tr><th>Tool</th><th>Later steps need it</th><th>Timeout or rate limit</th><th>Lasting failure</th></tr></thead>
+          <tbody id="retry-body"></tbody></table></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- RUNS -->
+  <section id="view-runs" class="view" hidden>
+    <h1 class="ts-title">Runs</h1>
+    <div class="directory">
+      <ul id="runs" class="list runs"></ul>
+      <pre id="run-log" class="log">Select a run to read its log.</pre>
+    </div>
+  </section>
+
+  <!-- RUBRIC -->
+  <section id="view-rubric" class="view" hidden>
+    <h1 class="ts-title">How leads are scored</h1>
+    <p class="lede" id="rubric-lede"></p>
+    <div class="scroll-x"><table class="grid"><thead><tr><th>Signal</th><th class="num">Points</th><th>How it scores</th></tr></thead>
+      <tbody id="rubric-body"></tbody></table></div>
+    <p class="quiet">Dropped at once: not B2B software, a compliance-automation vendor, a trust centre powered by Sprinto, a stage outside Series A–C, or the company stating its own SOC 2 / ISO 27001 certification. Wording about a hosting provider's certification does not count. Every point needs a stored quote and source link. Research reads the homepage plus at most 4 more pages, then flags the company for you.</p>
+    <h2>Who gets the email</h2>
+    <ol class="list" id="ladder-body"></ol>
+    <p class="quiet">Companies under about 50 people start at the CTO or Founder. If nobody on the ladder is found, the company is flagged for you instead of writing to a shared inbox.</p>
+  </section>
+</main>
+<script src="/static/app.js?v=8" defer></script>
+</body>
+</html>
