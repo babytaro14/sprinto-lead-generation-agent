@@ -1,0 +1,10 @@
+# What the public link needs. Playwright is left out: companies are researched on your own computer.
+beautifulsoup4==4.15.0
+fastapi==0.168.3
+httpx==0.29.0
+langgraph==1.3.5
+lxml==6.2.1
+model2vec==0.13.0
+python-dotenv==1.2.4
+uvicorn==0.58.0
+tzdata

@@ -119,6 +119,8 @@ def score(ev, stage):
             reasons.append(r)
         if len(reasons) == 3:
             break
+    if ev["company_size"].get("own") and size_fit(m)[0] == "near":
+        reasons.append(size_fit(m)[1])
     return min(100, total), bd, confidence, reasons
 
 
@@ -142,6 +144,21 @@ def at_stake(total, bd):
     return None
 
 
+SIZE_BAND, SIZE_LIMITS = (50, 200), (20, 500)     # S5 p16: 45 and 220 are close enough, 600 is not
+
+
+def size_fit(n):
+    """('in' | 'near' | 'far' | None, why). Unknown size never decides anything."""
+    if n is None:
+        return None, "company size not stated"
+    low, high = SIZE_BAND
+    if low <= n <= high:
+        return "in", f"{n} employees, inside the {low}-{high} band"
+    if SIZE_LIMITS[0] <= n <= SIZE_LIMITS[1]:
+        return "near", f"{n} employees, just outside the {low}-{high} band but close enough"
+    return "far", f"{n} employees is far outside the {low}-{high} band"
+
+
 def disqualifier(ev, stage, customer=False):
     """Short-circuits of the Evidence Map (S2 p36): one of these ends the assessment."""
     if customer:
@@ -157,6 +174,9 @@ def disqualifier(ev, stage, customer=False):
     c = ev["compliance"]
     if c["value"] == "certified" and c["self_attested"] and c["frameworks"]:
         return "Already certified (" + ", ".join(c["frameworks"][:3]) + ")"
+    size = ev["company_size"]
+    if size.get("own") and size_fit(size["min"])[0] == "far":
+        return "Company size: " + size_fit(size["min"])[1]
     return None
 
 

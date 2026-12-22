@@ -50,6 +50,10 @@ MIGRATIONS = [
     ("draft", "retrieval_scope", "TEXT"),                  # which past records the drafter was allowed to see
     ("reply", "detail", "TEXT"),                           # 'wrong_person': a referral, not a no
     ("reply", "referral_json", "TEXT"),                    # who they pointed us to: {"name", "email"}
+    ("reply", "reading_json", "TEXT"),                     # what the agent understood: label, reason, exact words
+    ("reply", "answered_s", "REAL"),                       # seconds from their email to our automatic answer
+    ("reply", "second_json", "TEXT"),                      # another model's own reading of the same reply, and the distance
+    ("company", "human_fit", "TEXT"),                      # your own verdict (yes / no), to measure the scoring against
     ("email_memory", "stage", "TEXT"),
     ("email_memory", "segment", "TEXT"),
     ("email_memory", "situation", "TEXT NOT NULL DEFAULT ''"),
@@ -164,6 +168,8 @@ def mark_dataset(conn, name):
 
 
 def audit(conn, action, actor="system", company_id=None, draft_id=None, **detail):
+    if actor == "agent":                 # the table knows people and the system; an automatic reply is the system
+        actor, detail = "system", {**detail, "automatic": True}
     conn.execute("INSERT INTO audit_log(actor, action, company_id, draft_id, detail_json) VALUES (?,?,?,?,?)",
                  (actor, action, company_id, draft_id, json.dumps(detail, default=str)))
 

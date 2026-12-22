@@ -1,4 +1,4 @@
-# Aligning the lead engine with the MU-AIAS decks (Sessions 1–4)
+# Aligning the lead engine with the MU-AIAS decks (Sessions 1–5)
 
 Written 2026-12-21. "S2 p5" means Session 2, slide 5.
 
@@ -17,6 +17,10 @@ Drop certified companies (only on the company's own statement, never on hosting 
 Live check of scoring (`rescore`, cached pages): Nevis, Converge and AI Clearing were dropped as already certified, each on the company's own statement. Ellipsis Health ("compliant infrastructure") stayed in. KERNEL qualifies at 72; Ellipsis (62) and Edgecom (56) wait for review.
 
 The booking agent is tested against a fake calendar; it needs your Google sign-in with the Calendar scopes to run for real.
+
+**Demo Day screen (S5 p32, p35):** same eight numbered panels, order and colours, with a second model for the disagreement score (`outreach/second.py`), and an evidence page for p24 (`/evidence`).
+
+**Session 5 (built 2026-12-22):** size rule and certification fix (`rubric.py`, `evidence.py`), automatic replies (`outreach/auto.py`), live page (`live.py`, `static/live.*`), second search pass when fewer than 3 fit (`pipeline.second_pass`), graded test report (`graded.py`). Tests: `tests/test_auto.py`, `tests/test_graded.py`. Automatic replies are tested only with simulated Gmail and a scripted model so far.
 
 The gap list below is kept as written, for reference.
 

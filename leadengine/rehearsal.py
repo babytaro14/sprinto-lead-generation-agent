@@ -6,6 +6,7 @@ and a fake calendar, and code compares what the system DID with what it should h
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 from datetime import timedelta
 
 from . import config, db, llm
@@ -178,15 +179,15 @@ def outcome(conn, cid, rid, stage):
     return r["detail"] or r["classification"]
 
 
-def check(cases=CASES, log=print):
-    """True when nothing was misread in a way that acts on its own. Uses the real model: a few cents at most."""
+@contextmanager
+def bench():
+    """A throwaway database, a sender that sends nothing and a pretend calendar. Yields new(name, stage, calendar)."""
     from .booking import calendar as cal
-    from .outreach import drafter, replies, review, senders, sending
-    if not config.llm_enabled():
-        log("The model is not set up: LLM_BASE_URL, LLM_API_KEY and LLM_MODEL are needed in .env.")
-        return False
-    keep = cal.get_calendar, senders.get_sender, os.environ.get("LEADENGINE_DB")
-    dry, bad, missed = senders.DryRunSender(), 0, 0
+    from .outreach import review, senders, sending
+    keep = cal.get_calendar, senders.get_sender, os.environ.get("LEADENGINE_DB"), os.environ.get("REDIRECT_TO")
+    if not config.env("REDIRECT_TO"):
+        os.environ["REDIRECT_TO"] = "practice@check.example"      # nothing is sent, but the invite needs an inbox
+    dry, count = senders.DryRunSender(), [0]
     senders.get_sender = lambda conn=None: dry
     try:
         with tempfile.TemporaryDirectory() as tmp:
@@ -194,10 +195,12 @@ def check(cases=CASES, log=print):
             os.environ["LEADENGINE_DB"] = path
             with db.connect(path) as conn:
                 db.mark_dataset(conn, "dummy")
-                for i, (stage, text, want) in enumerate(cases, 1):
-                    calendar = cal.FakeCalendar()
+
+                def new(stage="first", calendar=None):
+                    count[0] += 1
+                    calendar = calendar or cal.FakeCalendar()
                     cal.get_calendar = lambda c=calendar: c
-                    cid, = seed(conn, [("check", f"Checkco{i}", *LEADS[1][2:])])
+                    cid, = seed(conn, [("check", f"Checkco{count[0]}", *LEADS[1][2:])])
                     k = conn.execute("SELECT id FROM contact WHERE company_id=?", (cid,)).fetchone()[0]
                     d = conn.execute("INSERT INTO draft(company_id, contact_id, kind, subject, body, ai_subject, ai_body)"
                                      " VALUES (?,?,'outreach','Your SOC 2 audit',?,'Your SOC 2 audit',?)",
@@ -208,27 +211,47 @@ def check(cases=CASES, log=print):
                         raise RuntimeError(f"check setup failed: {sent['blocks']}")
                     _stage(conn, cid, stage, calendar)
                     conn.commit()
-                    llm.last_error["msg"] = None
-                    rid = replies.record_reply(conn, cid, text)
-                    got = outcome(conn, cid, rid, stage)
-                    down = llm.last_error["msg"]
-                    verdict = "ok" if got in want and not down else "safe miss" if got in SAFE or down else "WRONG"
-                    bad += verdict == "WRONG"
-                    missed += verdict == "safe miss"
-                    log(f"{verdict:9} {stage:7} {text[:62]:62} -> {got}" + ("" if verdict == "ok" else
-                        f"   (expected {' or '.join(sorted(want))}" + (f"; model error: {str(down)[:80]}" if down else "") + ")"))
-                    a = db.one(conn.execute("SELECT body, held_reason FROM draft WHERE reply_id=? AND kind='answer'", (rid,)))
-                    if a:
-                        log("            answer: " + " ".join(a["body"].split())[:300])
-                        if a["held_reason"]:
-                            log("            held because: " + a["held_reason"][:200])
-                    conn.commit()
+                    return cid
+                yield conn, new
     finally:
         cal.get_calendar, senders.get_sender = keep[0], keep[1]
+        if keep[3] is None:
+            os.environ.pop("REDIRECT_TO", None)
+        else:
+            os.environ["REDIRECT_TO"] = keep[3]
         if keep[2] is None:
             os.environ.pop("LEADENGINE_DB", None)
         else:
             os.environ["LEADENGINE_DB"] = keep[2]
+
+
+def check(cases=CASES, log=print, record=None):
+    """True when nothing was misread in a way that acts on its own. Uses the real model: a few cents at most."""
+    from .outreach import replies
+    if not config.llm_enabled():
+        log("The model is not set up: LLM_BASE_URL, LLM_API_KEY and LLM_MODEL are needed in .env.")
+        return False
+    bad = missed = 0
+    with bench() as (conn, new):
+        for stage, text, want in cases:
+            cid = new(stage)
+            llm.last_error["msg"] = None
+            rid = replies.record_reply(conn, cid, text)
+            got = outcome(conn, cid, rid, stage)
+            down = llm.last_error["msg"]
+            verdict = "ok" if got in want and not down else "safe miss" if got in SAFE or down else "WRONG"
+            if record is not None:
+                record.append({"stage": stage, "text": text, "want": sorted(want), "got": got, "verdict": verdict})
+            bad += verdict == "WRONG"
+            missed += verdict == "safe miss"
+            log(f"{verdict:9} {stage:7} {text[:62]:62} -> {got}" + ("" if verdict == "ok" else
+                f"   (expected {' or '.join(sorted(want))}" + (f"; model error: {str(down)[:80]}" if down else "") + ")"))
+            a = db.one(conn.execute("SELECT body, held_reason FROM draft WHERE reply_id=? AND kind='answer'", (rid,)))
+            if a:
+                log("            answer: " + " ".join(a["body"].split())[:300])
+                if a["held_reason"]:
+                    log("            held because: " + a["held_reason"][:200])
+            conn.commit()
     log(f"\n{len(cases) - bad - missed} of {len(cases)} as expected, {missed} left for a person, {bad} wrong.")
     return bad == 0
 

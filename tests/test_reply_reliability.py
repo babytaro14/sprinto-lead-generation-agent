@@ -57,7 +57,7 @@ class Gmail:
         if path == "messages":
             q = req.url.params["q"]
             hits = [m for m in self.box if ("SENT" in m["labelIds"]) == ("in:sent" in q)] if "in:sent" in q else \
-                   [m for m in self.box if "mailer-daemon" in senders.header(m, "From")]
+                   [m for m in self.box if q.split()[0][5:] in senders.header(m, "From")]
             return httpx.Response(200, json={"messages": [{"id": m["id"]} for m in hits]})
         kind, mid = path.split("/")
         if kind == "threads":

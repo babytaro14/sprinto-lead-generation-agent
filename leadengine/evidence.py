@@ -67,11 +67,20 @@ _HELPING = re.compile(r"\bhelps?\s+(?:you|your|teams|companies|customers|busines
                       r"\byour\s+(?:soc|iso|pci|hipaa|audit|compliance|certification)|\bfor\s+your\s+(?:soc|iso|audit)", re.I)
 
 
+def _still_working_on(quote):
+    """Is a certification we care about in progress? "SOC 2 and ISO 27001 reports, with GDPR in progress" is not:
+    only the part that says so counts, and it must name one of the qualifying frameworks (or stand alone)."""
+    parts = [p for p in re.split(r"[,;]|\bwith\b", quote or "") if p.strip()]
+    others = re.compile(r"\bgdpr\b|\bhipaa\b|\bccpa\b|\bdpdp\b", re.I)
+    return any(_IN_PROGRESS.search(p) and not (others.search(p) and not any(rx.search(p) for rx in _QUAL_RE.values()))
+               for p in parts)
+
+
 def self_attested(quote, kind, company=""):
     """True when the quote is the company stating its own certification: first person, the company's name with a
     completion verb, a 'SOC 2 Type II certified' badge, or any certification line on its security / trust page."""
     q = quote or ""
-    if not q or _INFRA.search(q) or _ALIGNED.search(q) or _IN_PROGRESS.search(q) or _HELPING.search(q):
+    if not q or _INFRA.search(q) or _ALIGNED.search(q) or _still_working_on(q) or _HELPING.search(q):
         return False
     if kind == "security":
         return True
@@ -176,6 +185,10 @@ _SIZE_RE = re.compile(r"\b(\d{1,3}(?:,\d{3})?)\s*(?:-|–|to)\s*(\d{1,3}(?:,\d{3
                       r"\b(\d{1,3}(?:,\d{3})?)\+?\s+(?:employees|people|team members)\b|"
                       r"team of (\d{1,3}(?:,\d{3})?)\b", re.I)
 
+_OWN_SIZE = re.compile(r"\b(?:we(?:['’]re| are| have| employ)?|our (?:team|company|people|\d)|team of|join (?:our|us|a))\b", re.I)
+_THEIR_SIZE = re.compile(r"\b(?:customers?|clients?|companies|organi[sz]ations|businesses|teams) (?:with|of|from|between)\b|"
+                         r"\bserv(?:e|es|ing)\b|\bper employee\b|\bmanag(?:e|es|ing)\b", re.I)
+
 COMPLIANCE_ROLE = re.compile(
     r"\bcompliance\b|\bgrc\b|governance,?\s+risk|risk\s*(?:&|and)\s*compliance|\bit audit|internal audit|"
     r"privacy (?:officer|manager|lead|counsel|analyst|engineer)|data protection|\bdpo\b|regulatory (?:affairs|compliance)|"
@@ -218,7 +231,7 @@ def new_evidence():
     ev["compliance"] = {"value": None, "frameworks": [], "provider": None, "evidence": [],
                         "self_attested": False, "self_quote": None, "self_url": None}
     ev["regulated_data"] = {"value": None, "areas": [], "evidence": []}
-    ev["company_size"] = {"value": None, "min": None, "evidence": []}
+    ev["company_size"] = {"value": None, "min": None, "own": False, "evidence": []}
     ev["funding_stage"] = {"value": None, "amount": None, "evidence": []}
     ev.update({"_checked": [], "_people": [], "_emails": [], "_open_roles": None, "_competitor": None,
                "_one_liner": None, "_absent": [], "_enterprise_tier": None, "_jd_read": 0, "_jd_url": None})
@@ -306,7 +319,7 @@ def extract_rules(ev, kind, url, text, domain="", company=""):
             ctx = window(text, m.start(), m.end())
             if _ALIGNED.search(ctx):
                 continue
-            if _IN_PROGRESS.search(ctx):
+            if _still_working_on(ctx):
                 merge_compliance(ev, "in_progress", [fw], None, ctx, url)
             elif _CERTIFIED.search(ctx) or on_security_page:
                 merge_compliance(ev, "certified", [fw], None, ctx, url)
@@ -374,7 +387,10 @@ def extract_rules(ev, kind, url, text, domain="", company=""):
     sm = _SIZE_RE.search(text)
     if sm and ev["company_size"]["value"] is None:
         nums = [int(g.replace(",", "")) for g in sm.groups() if g]
-        ev["company_size"].update(value=sm.group(0), min=min(nums))
+        near = window(text, sm.start(), sm.end(), 50)
+        # Only a size they state about themselves can rule them out: "for companies with 5,000 employees" is a customer.
+        own = kind in ("home", "about", "careers") and bool(_OWN_SIZE.search(near)) and not _THEIR_SIZE.search(near)
+        ev["company_size"].update(value=sm.group(0), min=min(nums), own=own)
         _add_quote(ev["company_size"], window(text, sm.start(), sm.end(), 50), url, "rule")
     # inboxes on the company's own domain
     if domain:

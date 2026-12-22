@@ -1,6 +1,6 @@
 # Lead engine (academic build)
 
-A lead discovery and outreach agent for Sprinto (compliance automation), aligned to the four course sessions. [SYSTEM.md](SYSTEM.md) has the one-line pitch, the system map and how DP1–DP7 are answered; [ALIGNMENT.md](ALIGNMENT.md) lists each deck gap and what was built for it.
+A lead discovery and outreach agent for Sprinto (compliance automation), aligned to the five course sessions. [SYSTEM.md](SYSTEM.md) has the one-line pitch, the system map and how DP1–DP7 are answered; [ALIGNMENT.md](ALIGNMENT.md) lists each deck gap and what was built for it.
 
 It reads funding news, researches each company's own site and job board, and scores it on the deck's six signals; every point has a quoted source. 70+ go straight to a Hunter contact and a draft whose claims are checked in code; 40–69 wait for you. You approve and send each email yourself, it learns from your edits and your reasons, and when a prospect says yes a booking agent checks your calendar, proposes times and books the meeting.
 
@@ -37,6 +37,43 @@ This is the real dashboard at http://127.0.0.1:8000. It runs automatically on we
 This does one run now, from the terminal. `rescore` re-researches every listed company under the current rubric, using cached pages.
 
 Keys live in `.env` and settings in `outreach.env`. Both are git-ignored, and a missing key switches off only that feature.
+
+## Demo Day (Session 5)
+
+```bash
+.venv/bin/python -m leadengine demo-day --practice
+```
+
+This opens the live page at http://localhost:8003/live with the invented companies. Without `--practice` it uses your real leads on port 8000. In both, first emails wait for your click, and **replies are answered automatically**: Gmail is checked every 4 seconds (`REPLY_CHECK_SECONDS`), and Zoho and follow-ups are off. The switch lasts only while this command runs; `serve` and `rehearse` never answer by themselves.
+
+What may leave without a click is decided in `outreach/auto.py`, not by the model:
+- An answer goes out only if every sentence about Sprinto is backed by `SELLER_FACTS`. Otherwise a fixed text says plainly that it can't confirm that by email.
+- A clear no, an opt-out, a bounce or an away message gets no answer. The action log says why.
+- Attempts to instruct the agent get one fixed refusal. "Are you a bot?" gets the truth.
+- One email per reply, and at most 12 automatic emails per company.
+
+```bash
+.venv/bin/python -m leadengine evaluate
+```
+
+This writes the graded test report to `reports/test-report.md`: over 380 checks with a severity, some graded by a model. It sends nothing and uses the real model. One failed Critical case means "does not ship"; a case that could not run is never counted as passed. `--offline` skips the model cases.
+
+### The public link
+
+`demo-day` without `--practice` always writes to the Demo Day inbox, which is fixed in `config.py`. `--practice` writes to `REDIRECT_TO`.
+
+Anyone with the link can watch `/live` and `/evidence` without signing in. Contacts' addresses are partly hidden there. Sending, editing, pausing and the full dashboard need the operator's PIN (`access.py`). **Pause everything** stops all email and the reading of replies; what arrives meanwhile is answered after Resume.
+
+Hosting on Railway, with the `railway` command installed and signed in:
+
+1. `python -m leadengine pack` collects the code and a small copy of `data/leads.db` in `hosting/`. No keys are in it.
+2. In `hosting/`: `railway init`, `railway add --service leadengine`, `railway volume add --mount-path /app/data`.
+3. `python -m leadengine host-settings` asks for a PIN and copies your keys and Gmail sign-in to Railway without showing them.
+4. In `hosting/`: `railway up --no-gitignore`, then `railway domain`.
+
+For practice on the link, set `PRACTICE=on` in Railway; set it to `off` for the real demo. A new upload replaces the companies only until the first email is sent. Run one copy only: stop `demo-day` on your computer while the link is up, or both may answer the same reply.
+
+A second model (`SECOND_MODEL`, by default from another maker) labels every reply on its own. The distance between the two labels is the disagreement score on the live page. It never changes an answer.
 
 ## Connect Gmail and Google Calendar (one sign-in for both)
 

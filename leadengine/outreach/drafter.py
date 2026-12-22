@@ -253,7 +253,7 @@ def generate(conn, company, contact, kind="outreach", learning=True, redraft=Non
         booked = conn.execute("SELECT 1 FROM booking WHERE company_id=? AND status<>'escalated'", (company["id"],)).fetchone()
         later = answers.not_now([m["text"] for m in msgs])
         usual, cta = cta, "" if booked or later else cta
-        prompt = answers.PROMPT.format(
+        prompt = answers.prompt_text(later).format(
             sender_name=sender, sender_title=config.env("SENDER_TITLE", "Growth Lead, Sprinto"),
             to_name=(contact or {}).get("name") or "the team", to_title=(contact or {}).get("title") or "",
             company=company["name"] or company["website"], facts=_fmt_index(index, ("seller",)),

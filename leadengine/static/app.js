@@ -257,11 +257,16 @@ async function openCompany(id, focus = true) {
     ${c.drafts.length ? `<p>${c.drafts.map((d) => `<a href="#review/${d.id}">${esc(KIND[d.kind])}: ${esc(d.status)}</a>`).join(" · ")}</p>` : ""}
     ${canDraft ? `<p><button type="button" class="plain" id="draft-now">Write the first email</button></p>` : ""}
     ${canPromote ? `<p class="quiet">${c.score >= 40 ? `Scored ${c.score}: between 40 and 69, so it waits for you before any contact lookup.` : c.flags.includes("evidence_gaps") ? `${esc((c.evidence.find((e) => e.dim === "research_note") || {}).answer || `Scored ${c.score}, but some signals could not be checked.`)} It waits for you instead of being dropped.` : `Scored ${c.score}, but research stopped early (${esc(c.flags.split(",").filter((f) => f.startsWith("research_") || f.startsWith("fetch_")).join(", ").replaceAll("_", " ") || "incomplete")}), so it waits for you instead of being dropped.`}</p><p><button type="button" class="plain" id="promote">Pass to outreach</button></p>` : ""}
+    <p class="row small">Would you have picked this company? ${["yes", "no"].map((v) => `<button type="button" class="chip ${c.human_fit === v ? "on" : ""}" data-verdict="${v}">${v === "yes" ? "Yes" : "No"}</button>`).join("")}</p>
     <h3>Timeline</h3><ol class="timeline" id="timeline"></ol>
     <h3>Evidence by rubric row</h3>${rows || '<p class="quiet">Not researched yet.</p>'}
     <h3>Contacts</h3>${contacts ? `<ul class="list">${contacts}</ul>` : `<p class="quiet">None yet.</p>`}
     <h3>Pages read</h3><ul class="list small">${c.pages.map((p) => `<li>${link(p.url, p.url.replace(/^https?:\/\//, ""))} · ${esc(p.kind || "")} · ${esc(p.status)}${p.note ? " · " + esc(p.note) : ""}</li>`).join("")}</ul>`;
   loadTimeline(id).catch(() => { $("#timeline").innerHTML = `<li class="quiet">Could not load. Restart the dashboard if you just updated it.</li>`; });
+  $$("[data-verdict]").forEach((b) => b.addEventListener("click", () => busy(b, async () => {
+    await api(`/api/companies/${id}/verdict`, { method: "POST", body: { fit: b.dataset.verdict } });
+    $$("[data-verdict]").forEach((x) => x.classList.toggle("on", x === b));
+  })));
   const pb = $("#promote");
   if (pb) pb.addEventListener("click", () => busy(pb, async () => {
     await api(`/api/companies/${id}/promote`, { method: "POST" });

@@ -7,14 +7,17 @@ import json
 import re
 import sqlite3
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
 from .. import config, db, llm
-from . import answers, drafter, senders, sending
+from . import answers, auto, drafter, senders, sending
 
 OPT_OUT = re.compile(
-    r"\bunsubscribe\b|\bremove me\b|\btake me off\b|\b(?:stop|quit)\s+(?:emailing|contacting|writing|messaging)\b"
-    r"|\bdo(?:\s+not|n['’]t)\s+(?:contact|email|write to|message)\b|\bno more (?:emails|messages)\b"
+    r"\bunsubscribe\b|\bopt(?:ing)?[- ]?(?:me |us )?out\b|\bremove (?:me|us)\b|\btake (?:me|us) off\b|\b(?:remove|take) (?:my|our) (?:e-?mail|name|address|company|details|data)\b|\bleave (?:me|us) alone\b"
+    r"|\bdelete (?:my|our) (?:e-?mail|details|data|address)\b|\b(?:stop|quit)\s+(?:emailing|contacting|writing|messaging|e-?mails)\b"
+    r"|\bdo(?:\s+not|n['’]t)\s+(?:contact|email|write to|message|reach out to) (?:me|us)\b|\bdo(?:\s+not|n['’]t) (?:contact|email|write|message)(?: again| any ?more)?\s*(?:[.!]|$)|\bno more (?:emails|messages)\b"
     r"|^\s*no\.?\s*$", re.I | re.M)
 BOUNCE = re.compile(
     r"mail delivery subsystem|delivery status notification|undeliverable|address not found|"
@@ -42,7 +45,9 @@ REPLY:
 {body}
 
 Reply with JSON only: {{"classification": "...", "return_date": null, "suggested_response": null,
-"referral_name": null, "referral_email": null, "also_asks": null}}"""
+"referral_name": null, "referral_email": null, "also_asks": null,
+"hesitant": <true if they doubt, delay or raise a concern, else false>, "why": "<one short sentence: how you read it>",
+"words": "<the few words of the reply that decided it, copied exactly>"}}"""
 FOLLOW_UP_DAYS = {"follow_up_1": 3, "follow_up_2": 7}
 COLD_AFTER_DAYS = 3
 
@@ -115,25 +120,43 @@ def referral(data, text):
     return out
 
 
-def _add(conn, company_id, send_id, body, c, handled, external_id):
+def _add(conn, company_id, send_id, body, c, handled, external_id, read=None):
     """Store one reply. The table's labels have no 'wrong_person' or 'question': those are kept as 'unclear' (waiting
     for you) plus detail."""
     label = c["classification"]
     wrong = label in ("wrong_person", "question")
     try:
-        return conn.execute(
+        rid = conn.execute(
             "INSERT INTO reply(company_id, send_id, body, classification, detail, referral_json, handled_by,"
-            " suggested_response, return_date, external_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            " suggested_response, return_date, external_id, reading_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (company_id, send_id, body[:8000], "unclear" if wrong else label, label if wrong else c.get("detail"),
              json.dumps(c["referral"]) if c.get("referral") else None, handled, c.get("suggested_response"),
-             c.get("return_date"), external_id)).lastrowid
+             c.get("return_date"), external_id, json.dumps(read) if read else None)).lastrowid
+        if auto.enabled():
+            conn.commit()                # shown on the live page at once, and other replies are not kept waiting
+        return rid
     except sqlite3.IntegrityError:
         if external_id and conn.execute("SELECT 1 FROM reply WHERE external_id=?", (external_id,)).fetchone():
             return None                  # another check stored it while the model was reading
         raise
 
 
-def record_reply(conn, company_id, body, send_id=None, external_id=None, actor="human"):
+def record_reply(conn, company_id, body, send_id=None, external_id=None, actor="human", mail_at=None):
+    if not auto.enabled():
+        return _record_reply(conn, company_id, body, send_id, external_id, actor)
+    before = auto.snapshot(conn, company_id)
+    rid = _record_reply(conn, company_id, body, send_id, external_id, actor)
+    if rid:
+        conn.commit()
+        try:
+            auto.finish(conn, company_id, rid, before, mail_at)
+        except Exception as e:           # nothing was sent, or it is on record as unclear: a person looks
+            conn.rollback()
+            auto.silent(conn, company_id, rid, f"the automatic answer failed ({type(e).__name__}: {str(e)[:120]})", person=True)
+    return rid
+
+
+def _record_reply(conn, company_id, body, send_id=None, external_id=None, actor="human"):
     if external_id and conn.execute("SELECT 1 FROM reply WHERE external_id=?", (external_id,)).fetchone():
         return None
     company = db.get_company(conn, company_id)
@@ -144,11 +167,12 @@ def record_reply(conn, company_id, body, send_id=None, external_id=None, actor="
     label = c["classification"]
     from ..booking import change
     text = strip_quoted(body)
+    read = auto.reading(c, label, text)
     plan = change.consider(conn, company_id, label, text)
     if plan:                             # about a call that is already booked
         opt_out = label == "opt_out"
         reply_id = _add(conn, company_id, send_id, body, {"classification": label if opt_out else "unclear",
-                                                          "detail": "booked_call"}, "agent", external_id)
+                                                          "detail": "booked_call"}, "agent", external_id, read)
         if not reply_id:
             return None
         if opt_out:
@@ -164,7 +188,8 @@ def record_reply(conn, company_id, body, send_id=None, external_id=None, actor="
     if open_booking and label not in ("opt_out", "bounce", "out_of_office", "wrong_person"):
         # Mid-booking, a reply is about times. The classifier reads "none of those work" as a no, so it does not
         # decide here: the booking agent reads the reply itself (it can still log a decline with update_crm).
-        reply_id = _add(conn, company_id, send_id, body, {"classification": label}, "agent", external_id)
+        reply_id = _add(conn, company_id, send_id, body, {"classification": label if label not in ("wrong_person", "question")
+                                                          else "unclear"}, "agent", external_id, read)
         if not reply_id:
             return None
         if send_id:
@@ -187,13 +212,18 @@ def record_reply(conn, company_id, body, send_id=None, external_id=None, actor="
             _draft_answer(conn, company_id)
         return reply_id
     handled = c.get("handled_by") or ("human" if label in ("unclear", "question") else "agent")
-    reply_id = _add(conn, company_id, send_id, body, c, handled, external_id)
+    reply_id = _add(conn, company_id, send_id, body, c, handled, external_id, read)
     if not reply_id:
         return None
     contact = _contact(conn, send_id)
     apply_label(conn, reply_id, label, company, contact, send_id, actor)
+    asks_too = label == "interested" and str(c.get("also_asks") or "").strip()
+    if auto.enabled() and asks_too:      # answered in the same email as the times
+        _draft_answer(conn, company_id)
+        _booking(conn, company_id, label, body, answer=auto.answer_text(conn, company_id))
+        return reply_id
     _booking(conn, company_id, label, body)
-    if label == "question" or (label == "interested" and str(c.get("also_asks") or "").strip()):
+    if label == "question" or asks_too:
         _draft_answer(conn, company_id)
     return reply_id
 
@@ -215,11 +245,11 @@ def _contact(conn, send_id):
                                (send_id,))) if send_id else None
 
 
-def _booking(conn, company_id, label, body):
+def _booking(conn, company_id, label, body, answer=None):
     """Sequence 2 starts on an interested reply and continues on every reply in an open booking."""
     from ..booking import agent
     try:
-        agent.on_reply(conn, company_id, label, strip_quoted(body) if body else body)
+        agent.on_reply(conn, company_id, label, strip_quoted(body) if body else body, answer=answer)
     except Exception as e:          # the booking agent never breaks reply handling
         db.audit(conn, "booking_failed", "system", company_id, error=f"{type(e).__name__}: {str(e)[:200]}")
 
@@ -252,7 +282,7 @@ def apply_label(conn, reply_id, label, company, contact, send_id, actor):
                  (company["id"],))
     if label in ("not_interested", "opt_out", "bounce", "wrong_person"):
         answers.withdraw_open(conn, company["id"], f"they replied: {label.replace('_', ' ')}")
-    if label == "not_interested":
+    if label == "not_interested" and not auto.enabled():
         try:
             drafter.create_draft(conn, company["id"], "case_study")
         except ValueError:
@@ -311,7 +341,7 @@ def _poll(conn, sender, log):
     our_keys = {r["key"] for r in conn.execute("SELECT key FROM send_attempt")}
     our_ids = {r["message_id"] for r in conn.execute("SELECT message_id FROM send WHERE real=1")}
     our_ids |= {r["message_id"] for r in conn.execute("SELECT message_id FROM booking_message WHERE real=1")}
-    found = 0
+    found, jobs, live = 0, [], auto.enabled()
     threads = db.rows(conn.execute(
         "SELECT thread_id, company_id FROM send WHERE real=1 AND thread_id IS NOT NULL UNION "
         "SELECT m.thread_id, b.company_id FROM booking_message m JOIN booking b ON b.id=m.booking_id "
@@ -332,9 +362,21 @@ def _poll(conn, sender, log):
                 body = "Mail Delivery Subsystem\n" + body
             latest = conn.execute("SELECT id FROM send WHERE thread_id=? ORDER BY id DESC LIMIT 1",
                                   (t["thread_id"],)).fetchone()
+            if live:
+                jobs.append((t["company_id"], body, latest["id"] if latest else None, m))
+                continue
             if record_reply(conn, t["company_id"], body, latest["id"] if latest else None, external_id=m["id"], actor="system"):
                 found += 1
                 conn.commit()            # never hold the database while the next reply is read
+    if live:
+        try:
+            jobs += _new_threads(conn, sender, {t["thread_id"] for t in threads}, our_ids, our_keys, log)
+        except senders.SendError as e:
+            poll_state["error"] = str(e)
+        found += _answer_all(conn, jobs)
+        if time.time() - _last["bounces"] < 60:
+            return found
+        _last["bounces"] = time.time()
     try:
         for m in sender.bounces_since():
             text = senders.message_text(m) + " " + m.get("snippet", "")
@@ -350,6 +392,71 @@ def _poll(conn, sender, log):
     except senders.SendError as e:
         poll_state["error"] = str(e)
     return found
+
+
+_last = {"bounces": 0.0}
+_not_ours = set()                                  # messages looked at once that belong to no conversation
+
+
+def _new_threads(conn, sender, known, our_ids, our_keys, log):
+    """The simulated prospect may write a new email instead of answering in the thread. It is matched by the company's name,
+    and only when exactly one company you emailed fits."""
+    to = config.env("REDIRECT_TO").lower()
+    if not to or to == (sender.mailbox() or "").lower():
+        return []
+    listed = sender._api("GET", "messages", params={"q": f"from:{to} newer_than:1d", "maxResults": 50}).get("messages") or []
+    emailed = db.rows(conn.execute("SELECT DISTINCT c.id, c.name, c.website FROM company c JOIN send s ON s.company_id=c.id WHERE s.real=1"))
+    out = []
+    for ref in reversed(listed):
+        mid = ref["id"]
+        if (mid in our_ids or mid in _not_ours or ref.get("threadId") in known
+                or conn.execute("SELECT 1 FROM reply WHERE external_id=?", (mid,)).fetchone()):
+            continue
+        m = sender._api("GET", f"messages/{mid}", params={"format": "full"})
+        if senders.header(m, senders.ATTEMPT_HEADER) in our_keys or m.get("threadId") in known:
+            continue
+        body = senders.message_text(m)
+        for text in (senders.header(m, "Subject"), body):
+            hits = [c for c in emailed if re.search(r"(?<!\w)" + re.escape(c["name"] or c["website"]) + r"(?!\w)", text, re.I)]
+            if hits:
+                break
+        if len(hits) != 1:
+            _not_ours.add(mid)
+            db.audit(conn, "reply_unmatched", "system", None, subject=senders.header(m, "Subject")[:120])
+            conn.commit()
+            continue
+        send = conn.execute("SELECT id FROM send WHERE company_id=? ORDER BY id DESC LIMIT 1", (hits[0]["id"],)).fetchone()
+        out.append((hits[0]["id"], body, send["id"], m))
+    return out
+
+
+def _answer_all(conn, jobs):
+    """Different companies at the same time, one company's messages in order: nobody waits for somebody else's answer."""
+    by = {}
+    for cid, body, send_id, m in jobs:
+        if not conn.execute("SELECT 1 FROM reply WHERE external_id=?", (m["id"],)).fetchone():
+            by.setdefault(cid, []).append((body, send_id, m))
+    conn.commit()
+    path = conn.execute("PRAGMA database_list").fetchone()["file"]
+
+    def work(item):
+        cid, msgs = item
+        n = 0
+        with db.connect(path) as c:
+            for body, send_id, m in sorted(msgs, key=lambda x: int(x[2].get("internalDate") or 0)):
+                at = int(m.get("internalDate") or 0) / 1000 or None
+                try:
+                    n += bool(record_reply(c, cid, body, send_id, external_id=m["id"], actor="system", mail_at=at))
+                    c.commit()
+                except Exception as e:   # one conversation never stops the others; an unstored reply is read again
+                    c.rollback()
+                    poll_state["error"] = f"a reply could not be handled ({type(e).__name__})"
+                    break
+        return n
+    if not by:
+        return 0
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return sum(pool.map(work, by.items()))
 
 
 # ---- follow-ups -----------------------------------------------------------------------------------

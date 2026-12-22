@@ -57,9 +57,10 @@ class RunLog:
         self.conn.commit()
 
 
-def collect_news(conn, log, stats):
+def collect_news(conn, log, stats, wide=False):
+    """wide: the second look when too few companies fit. The last month instead of the last days."""
     items, per_source = [], Counter()
-    days = config.env_int("NEWS_LOOKBACK_DAYS", 10)
+    days = 45 if wide else config.env_int("NEWS_LOOKBACK_DAYS", 10)
     for name, url in ingest.NEWS_FEEDS.items():
         got = [i for i in ingest.recent(ingest.read_feed(conn, url), days) if ingest.FUNDING_FILTER.search(i["title"])]
         items += [{**i, "source": name} for i in got]
@@ -69,7 +70,7 @@ def collect_news(conn, log, stats):
     n_tav = 0
     if search.tavily_enabled():
         for q in NEWS_QUERIES[:config.env_int("NEWS_QUERIES_PER_RUN", 6)]:
-            res = search.tavily(conn, q, topic="news", time_range="week", max_results=20, ttl=search.NEWS_TTL)
+            res = search.tavily(conn, q, topic="news", time_range="month" if wide else "week", max_results=20, ttl=search.NEWS_TTL)
             for r in res or []:
                 items.append({"title": r["title"], "link": r["url"], "key": r["url"], "summary": r["content"][:300],
                               "published": None, "source": "tavily_news"})
@@ -80,7 +81,7 @@ def collect_news(conn, log, stats):
     n_ser = 0
     if search.serper_enabled():
         for q in SERPER_NEWS_QUERIES[:config.env_int("SERPER_NEWS_QUERIES_PER_RUN", 8)]:
-            res = search.serper(conn, q, num=10, ttl=search.NEWS_TTL, kind="news", tbs="qdr:w")
+            res = search.serper(conn, q, num=10, ttl=search.NEWS_TTL, kind="news", tbs="qdr:m" if wide else "qdr:w")
             for r in res or []:
                 items.append({"title": r["title"], "link": r["link"], "key": r["link"], "summary": r["snippet"][:300],
                               "published": None, "source": "google_news"})
@@ -366,6 +367,39 @@ def rank_and_contact(conn, log, stats, run_id):
     log(f"Top {len(fit)}: {with_email} with a contact email, {drafted} new drafts waiting for review")
 
 
+def fit_count(conn):
+    return conn.execute("SELECT COUNT(*) FROM company WHERE icp_fit=1 AND status IN ('qualified','flagged')").fetchone()[0]
+
+
+def second_pass(conn, log, stats, run_id):
+    """S5 p31: at least 3 ICP-fit prospects. With fewer, look again further back, once per run. The bar stays the same."""
+    want = config.env_int("MIN_FIT", 3)
+    have = fit_count(conn)
+    if have >= want:
+        return
+    log(f"Only {have} compan{'y fits' if have == 1 else 'ies fit'}, {want} wanted: second pass over the last month")
+    extra = {}
+    waiting = db.rows(conn.execute("SELECT * FROM feed_item WHERE status='skipped' AND company_id IS NULL AND "
+                                   "skip_reason='passed Stage 1, outside today''s shortlist' ORDER BY published_at DESC LIMIT 20"))
+    cands = [{"company": f["company_name"], "title": f["title"], "link": f["link"], "source": f["source"], "key": f["item_key"],
+              "stage": f["stage"], "amount": f["amount"]} for f in waiting]
+    cands += stage1(conn, collect_news(conn, log, extra, wide=True), log, extra)
+    conn.commit()
+    add_candidates(conn, cands, run_id, log, extra)
+    for r in db.rows(conn.execute("SELECT id FROM company WHERE status='new' ORDER BY id LIMIT ?", (config.env_int("SHORTLIST_SIZE", 20),))):
+        try:
+            research.research(conn, r["id"], log)
+        except Exception as e:
+            log(f"  research failed for company {r['id']}: {type(e).__name__}: {e}")
+        conn.commit()
+        if fit_count(conn) >= want + 2:          # enough, with two spare: stop spending
+            break
+    again = {}
+    rank_and_contact(conn, log, again, run_id)
+    stats.update(icp_fit=again["icp_fit"], with_email=again["with_email"], drafted=stats["drafted"] + again["drafted"], second_pass=True)
+    log(f"After the second pass: {fit_count(conn)} fit" + ("" if fit_count(conn) >= want else ". Still too few: the bar was not lowered"))
+
+
 def run_daily(trigger="manual", path=None, research_limit=None):
     if not _lock.acquire(blocking=False):
         return None
@@ -403,6 +437,7 @@ def run_daily(trigger="manual", path=None, research_limit=None):
                     conn.commit()
                 stats.update(counts)
                 rank_and_contact(conn, log, stats, run_id)
+                second_pass(conn, log, stats, run_id)
                 n = replies.poll_gmail(conn, log)
                 if n:
                     log(f"Gmail: {n} new replies")

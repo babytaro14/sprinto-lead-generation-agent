@@ -306,6 +306,21 @@ def get_sender(conn=None):
     return DryRunSender()
 
 
+def envelope(subject, body, contact, company, banner):
+    """What the delivered copy says about who it was written for. All mail goes to REDIRECT_TO, so it must be clear there.
+    On Demo Day the inbox plays the prospect: no banner, only the company's name in the subject and the text (S5 p31)."""
+    re_, base = ("Re: ", subject[4:]) if subject.lower().startswith("re: ") else ("", subject)
+    if config.env("AUTO_REPLY", "off") != "on":
+        return f"{re_}[Demo] {base}", banner + body       # "Re:" stays in front, so Gmail still sees the same conversation
+    name = company["name"] or company["website"]
+    if name.lower() not in base.lower():
+        base = f"{name} - {base}"
+    if name.lower() not in body.lower():
+        who = ", ".join(filter(None, [contact.get("name"), contact.get("title")])) or "the team"
+        body = f"For {who} at {name}\n\n{body}"
+    return re_ + base, body
+
+
 def build_message(sender_from, to, subject, body, reply_to=None):
     msg = EmailMessage()
     msg["To"] = to

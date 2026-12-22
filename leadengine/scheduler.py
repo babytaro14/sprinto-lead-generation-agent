@@ -45,14 +45,18 @@ _near = {"call": False}
 
 def check_replies(path=None):
     """One background check. Returns False when Gmail could not be read, so the next one waits longer."""
-    from .outreach import replies
+    from .outreach import attempts, auto, replies, second
     try:
         with db.connect(path) as conn:
+            if attempts.paused(conn):    # replies stay in Gmail, unread by the agent, until Resume
+                return True
             replies.poll_gmail(conn, log=lambda m: None)
             from .booking import agent
             _near["call"] = agent.call_is_near(conn)
     except Exception as e:               # a failed check never stops the loop
         replies.poll_state["error"] = f"check failed: {type(e).__name__}"
+    if auto.enabled():
+        second.in_background(path)       # after the answers are out, so it never slows one down
     copy_to_zoho(path)
     return not replies.poll_state["error"]
 
@@ -71,6 +75,10 @@ def copy_to_zoho(path=None):
 
 def reply_wait(fails):
     """Seconds to the next check: the normal gap, doubled after each failure in a row, up to an hour."""
+    from .outreach import auto
+    if auto.enabled():                   # Demo Day: someone is waiting for the answer
+        fast = max(2, config.env_int("REPLY_CHECK_SECONDS", 4))
+        return min(60, fast * 2 ** min(fails, 5))
     gap = reply_minutes() * 60
     if gap and not fails and _near["call"]:
         return 60
@@ -78,9 +86,10 @@ def reply_wait(fails):
 
 
 def reply_loop(stop, path=None, first=15):
-    wait, fails = first, 0
+    from .outreach import auto
+    wait, fails = 3 if auto.enabled() else first, 0
     while not stop.wait(wait):
-        if reply_minutes():
+        if reply_minutes() or auto.enabled():
             fails = 0 if check_replies(path) else fails + 1
         wait = reply_wait(fails)
 

@@ -93,13 +93,17 @@ def _call(prompt, model, system, temperature, timeout):
     return _parse(content)
 
 
+def _patience(timeout):
+    return min(timeout, 40) if config.env("AUTO_REPLY", "off") == "on" else timeout      # someone is waiting for the answer
+
+
 def ask_json(prompt, *, temperature=0.1, model=None, system=SYSTEM, retries=2, timeout=120):
     if not config.llm_enabled():
         return None
     model = model or config.env("LLM_MODEL") or "demo-model"
     for attempt in range(retries + 1):
         try:
-            return _call(prompt, model, system, temperature, timeout)
+            return _call(prompt, model, system, temperature, _patience(timeout))
         except LLMError as e:
             last_error["msg"] = str(e)
             msg = str(e)

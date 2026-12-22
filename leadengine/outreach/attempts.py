@@ -15,9 +15,18 @@ CHECK_WAITS = (0, 3, 6)      # seconds before each look in Sent mail, right afte
 SETTLE_AFTER_S = 120         # only after this long does "not in Sent mail" mean "it was not sent"
 
 
+PAUSED = "everything is paused: press Resume on the live page first"
+
+
+def paused(conn):
+    return db.get_setting(conn, "paused") == "yes"
+
+
 def deliver(conn, sender, msg, *, company_id, subject, body, intended_to, delivered_to, thread_id=None,
             draft_id=None, booking_id=None):
     """Send once. Returns the provider's result; raises SendError (not sent) or SendUnknown (cannot tell)."""
+    if paused(conn):                     # the one place every email passes through
+        raise senders.SendError(PAUSED)
     key = uuid.uuid4().hex
     msg[senders.ATTEMPT_HEADER] = key
     try:

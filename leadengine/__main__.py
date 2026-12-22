@@ -11,12 +11,44 @@
   check-replies                          poll Gmail for replies and bounces
   rehearse [--port 8003]                 fictional leads in their own database, real Gmail and Calendar, only to REDIRECT_TO
   rehearse --redraft                     the same, with new first emails for leads not emailed yet
+  demo-day [--port 8000]                 replies are answered automatically (Session 5). First emails still need you
+  demo-day --practice [--port 8003]      the same with the rehearsal's fictional companies
+  host                                   the public link (Railway): reads PORT, OPERATOR_PIN and PRACTICE from its settings
+  host-settings                          copy your keys and Gmail sign-in to Railway, without showing them
+  pack                                   collect what the public link needs in one folder (no keys), ready to upload
+  evaluate [--offline]                   the graded test report (Session 5), saved in reports/. Sends nothing
   rehearse --check                       does the real model read replies correctly? No email, no calendar
 """
 import argparse
 import os
 
 from . import config, db
+
+
+def demo_day_settings(practice):
+    """Only for this process: automatic answers on, everything that could leak or stall the demo off.
+    The real demo writes to the fixed Demo Day inbox, whatever outreach.env says. Practice uses your own second inbox."""
+    if not practice:
+        os.environ["REDIRECT_TO"] = config.DEMO_INBOX
+    to = config.env("REDIRECT_TO")
+    if "@" not in to or to.lower().endswith(".example"):
+        raise SystemExit("REDIRECT_TO is not set in outreach.env: automatic replies need one fixed inbox.")
+    os.environ.update(AUTO_REPLY="on", ZOHO_SYNC="off", FOLLOW_UPS="off", ALERT_DRAFTS="0",
+                      DAILY_SEND_CAP=str(max(60, config.env_int("DAILY_SEND_CAP", 10))))
+    return to
+
+
+def demo_day(practice, port, host="127.0.0.1"):
+    to = demo_day_settings(practice)
+    path = None
+    if practice:
+        from . import rehearsal
+        path = rehearsal.prepare()
+    import uvicorn
+    from .web import create_app
+    print(f"Every email goes only to {to}. Replies are answered AUTOMATICALLY; first emails wait for you.")
+    print(f"Live page: http://localhost:{port}/live  (Ctrl+C stops everything)")
+    uvicorn.run(create_app(path, news_runs=False), host=host, port=port, log_level="warning" if host == "0.0.0.0" else "info")
 
 
 def main():
@@ -40,7 +72,35 @@ def main():
     h.add_argument("--port", type=int, default=8003)
     h.add_argument("--check", action="store_true")
     h.add_argument("--redraft", action="store_true")
+    sub.add_parser("host")
+    sub.add_parser("host-settings")
+    pk = sub.add_parser("pack")
+    pk.add_argument("--to", default=None)
+    e = sub.add_parser("evaluate")
+    e.add_argument("--offline", action="store_true")
+    dd = sub.add_parser("demo-day")
+    dd.add_argument("--practice", action="store_true")
+    dd.add_argument("--port", type=int, default=None)
     a = ap.parse_args()
+
+    if a.cmd == "evaluate":
+        from . import graded
+        raise SystemExit(1 if graded.run(offline=a.offline).totals()["Critical"]["failed"] else 0)
+    if a.cmd == "host":
+        from . import hosting
+        demo_day(hosting.prepare(), int(config.env("PORT") or 8080), host="0.0.0.0")
+        return
+    if a.cmd == "host-settings":
+        from . import hosting
+        hosting.push_settings()
+        return
+    if a.cmd == "pack":
+        from . import hosting
+        hosting.pack(a.to)
+        return
+    if a.cmd == "demo-day":
+        demo_day(a.practice, a.port or (8003 if a.practice else 8000))
+        return
 
     if a.cmd == "rehearse":
         from . import rehearsal

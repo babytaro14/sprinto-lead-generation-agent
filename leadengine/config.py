@@ -36,5 +36,12 @@ def seller_facts():
     return [f.strip() for f in env("SELLER_FACTS").split("|") if f.strip()]
 
 
+def reports_dir():
+    return Path(env("LEADENGINE_REPORTS", str(ROOT / "reports")))
+
+
+# Demo Day (S5 p31): the one inbox the finished demo writes to. In code, so no setting can point it anywhere else.
+DEMO_INBOX = "info@dayoneconsulting.in"
+
 USER_AGENT = "LeadEngineResearchBot/0.1 (academic project; respects robots.txt)"
 SECRETS_DIR = Path(env("LEADENGINE_SECRETS_DIR", str(Path.home() / ".leadengine")))

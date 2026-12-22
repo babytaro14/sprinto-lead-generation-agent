@@ -53,4 +53,8 @@
 - **Timeline.** Leads → a company → Timeline: everything that happened, in order, read from the existing records.
 - **Simulated history.** `python -m leadengine demo --history` adds 50 made-up reviews over five weeks, scripted to need fewer edits. Sandbox only, and labelled on the Learning page. It shows the page, not real learning.
 - **Embeddings.** A small local model instead of an API: `minishlab/potion-base-8M` through model2vec, with no key and no cost.
-- **Sending.** The agent's scheduling emails go out without per-email approval. This is safe because they are a fixed template listing only times, and still go through the do-not-email list, the redirect to your inbox and the audit log. Every email with written content still needs your approval of its exact text.
+- **Sending.** The agent's scheduling emails go out without per-email approval. This is safe because they are a fixed template listing only times, and still go through the do-not-email list, the redirect to your inbox and the audit log. Every email with written content still needs your approval of its exact text, except on Demo Day.
+- **Public link.** `access.py` lets visitors watch and nothing else; `attempts.deliver` is the one place every email passes, so the pause is checked there. `hosting.py` packs the upload and copies settings.
+- **Second reader.** `outreach/second.py` runs after the answers are out. It measures; it never changes a label or an email.
+- **Demo Day.** `demo-day` answers replies without approval, because Session 5 asks for it. What may leave is decided in `outreach/auto.py`; first emails still need you.
+- **Company size.** The deck's band is 50–200 employees. 20–500 is accepted with a note, anything further is dropped, and only when the company states its own size. An unknown size never drops a company.

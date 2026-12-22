@@ -8,12 +8,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config, contacts, db, ingest, llm, pipeline, research, rubric, scheduler, search, timeline, zoho
+from . import access, config, contacts, db, evidence_page, ingest, live, llm, pipeline, research, rubric, scheduler, search, timeline, zoho
 from .learning import disagreement, rules
-from .outreach import answers, drafter, grounding, guardrails, replies, review, senders, sending
+from .outreach import answers, attempts, drafter, grounding, guardrails, replies, review, senders, sending
 
 STATIC = Path(__file__).parent / "static"
 
@@ -39,6 +39,8 @@ def create_app(path=None, with_scheduler=True, news_runs=True):
             origin = request.headers.get("origin") or request.headers.get("referer")
             if origin and urlsplit(origin).netloc != request.headers.get("host"):
                 return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
+        if not access.allowed(request):
+            return JSONResponse({"detail": "Only the operator can do this. Enter the PIN first."}, status_code=401)
         return await call_next(request)
 
     def conn():
@@ -47,8 +49,63 @@ def create_app(path=None, with_scheduler=True, news_runs=True):
     def bg(fn, *a):
         threading.Thread(target=fn, args=a, daemon=True).start()
 
+    @app.get("/live")
+    def live_page():
+        return FileResponse(STATIC / "live.html")
+
+    @app.get("/api/live")
+    def live_state(request: Request):
+        with conn() as c:
+            return live.state(c, access.is_operator(request)) | {"pin": bool(access.pin())}
+
+    @app.get("/evidence")
+    def evidence_html():
+        return FileResponse(STATIC / "evidence.html")
+
+    @app.get("/api/evidence")
+    def evidence_state():
+        with conn() as c:
+            return evidence_page.state(c)
+
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True}
+
+    @app.post("/api/unlock")
+    def unlock(request: Request, p: dict = Body(...)):
+        ok = access.try_pin(p.get("pin")) if access.pin() else True
+        if not ok:
+            raise HTTPException(429 if ok is None else 403, "Too many wrong tries. Wait 10 minutes." if ok is None else "That is not the PIN.")
+        res = JSONResponse({"ok": True})
+        secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+        res.set_cookie(access.COOKIE, access.token() if access.pin() else "", max_age=43200, httponly=True, samesite="strict", secure=secure)
+        return res
+
+    @app.post("/api/pause")
+    def pause(p: dict = Body(...)):
+        """Stops every outgoing email and the reading of replies. Replies wait in Gmail and are answered after Resume."""
+        on = p.get("on") is True
+        with conn() as c:
+            if on != attempts.paused(c):
+                db.set_setting(c, "paused", "yes" if on else "no")
+                db.audit(c, "paused" if on else "resumed", "human")
+            return {"paused": on}
+
+    @app.post("/api/companies/{cid}/verdict")
+    def verdict(cid: int, p: dict = Body(...)):
+        """Your own answer to "does it fit?", kept apart from the score so the two can be compared."""
+        if p.get("fit") not in ("yes", "no"):
+            raise HTTPException(400, "yes or no")
+        with conn() as c:
+            if not db.get_company(c, cid):
+                raise HTTPException(404)
+            c.execute("UPDATE company SET human_fit=? WHERE id=?", (p["fit"], cid))
+            return {"ok": True}
+
     @app.get("/")
-    def index():
+    def index(request: Request):
+        if not access.is_operator(request):
+            return RedirectResponse("/live")
         return FileResponse(STATIC / "dashboard.html")
 
     # ---- status -----------------------------------------------------------------------------------

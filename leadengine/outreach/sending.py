@@ -17,9 +17,7 @@ def compose(draft, contact, company):
         banner = (f"[DEMO REDIRECT] Written for {contact.get('name') or 'the contact'} "
                   f"({contact.get('title') or 'no title'}) <{contact['email']}> at {company['name'] or company['website']}."
                   " Delivered to this inbox instead. Reply to this thread to simulate the prospect's reply.\n\n")
-        body = banner + body
-        # "Re:" stays in front, so Gmail still sees the same conversation.
-        subject = "Re: [Demo] " + subject[4:] if subject.lower().startswith("re: ") else "[Demo] " + subject
+        subject, body = senders.envelope(subject, body, contact, company, banner)
     return subject, body, redirect
 
 
@@ -82,18 +80,21 @@ def _record(conn, draft, attempt, res, actor, warnings, override_facts=False, le
                   attempt["delivered_to"], draft["subject"], final_text, at))
     send_id = conn.execute("SELECT id FROM send WHERE draft_id=?", (draft_id,)).fetchone()["id"]
     conn.execute("UPDATE draft SET status='sent', sent_at=? WHERE id=?", (at, draft_id))
-    from ..learning import disagreement
-    disagreement.record_outcome(conn, draft, draft["subject"], draft["body"], why=draft["review_why"])
+    if actor != "agent":                 # nobody reviewed an automatic answer: it says nothing about your edits
+        from ..learning import disagreement
+        disagreement.record_outcome(conn, draft, draft["subject"], draft["body"], why=draft["review_why"])
     if draft["kind"] == "outreach" and company["status"] in ("qualified", "flagged"):
         db.set_company_status(conn, company["id"], "contacted", flags=db.company_flags(company))
     if draft["kind"] == "answer":
-        answers.sent(conn, draft)
+        answers.sent(conn, draft, "agent" if actor == "agent" else "human")
     db.audit(conn, "sent", actor, draft["company_id"], draft_id, provider=attempt["provider"], real=real,
              intended_to=attempt["intended_to"], delivered_to=attempt["delivered_to"],
              warnings=warnings, override_facts=override_facts, recovered=recovered)
     conn.commit()
     from ..learning import memory
-    if learn_async and not config.DEMO:
+    if actor == "agent":
+        pass
+    elif learn_async and not config.DEMO:
         path = conn.execute("PRAGMA database_list").fetchone()["file"]
         threading.Thread(target=_learn, args=(path, send_id), daemon=True).start()
     else:

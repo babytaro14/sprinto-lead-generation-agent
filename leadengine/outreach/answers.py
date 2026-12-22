@@ -49,6 +49,7 @@ AUTOMATED = "whether this is automated"
 NEEDS_YOU = [("pricing", r"pric(?:e|es|ing)|cost|how much|discount|budget (?:do|would|should)|quote|\bfees?\b", r"pric|cost|discount|\bfee"),
              ("contract or legal terms", r"contract|\bterms\b|\bdpa\b|\bmsa\b|\bnda\b|legal|liabilit", r"contract|\bterms\b|\bdpa\b"),
              ("a security questionnaire", r"questionnaire", r"questionnaire"),
+             ("a guarantee", r"guarantee", r"guarantee"),
              ("customer references", r"reference|case stud|customer stor|who (?:else )?uses|customers? like", r"case stud|customers? (?:like|include)"),
              (AUTOMATED, r"\b(?:are you|is this) (?:a |an )?(?:bot|ai|automated|human|real)", r"$^")]
 CLAIMS_HUMAN = re.compile(r"\b(?:not|n['’]t) (?:a |an )?(?:bot|ai|robot|automated)\b|\b(?:real|actual) (?:person|human)\b|\bi['’]?a?m human\b", re.I)
@@ -100,6 +101,18 @@ def uncited(body, claims, cta="", only_in=None):
         if not any(n and (n in b or (b in n and len(b) >= 0.6 * len(n))) for b in backed):
             out.append(f"“{s[:80]}” is not backed by an approved fact")
     return out
+
+
+def prompt_text(later):
+    """Automatic replies: nobody will "check and come back", so the model must not say so."""
+    from . import auto
+    if not auto.enabled():
+        return PROMPT
+    old = """write that you will check
+   and come back to them"""
+    new = "say plainly that you\n   can't confirm that by email" + ("" if later else ", and that a short call is the place to go through it")
+    assert old in PROMPT
+    return PROMPT.replace(old, new)
 
 
 def tidy(data, texts, facts, first, sender):
@@ -176,12 +189,12 @@ def draft(conn, company_id, actor="system"):
     return drafter.create_draft(conn, company_id, "answer", redraft=redraft, actor=actor)
 
 
-def sent(conn, draft):
+def sent(conn, draft, by="human"):
     """The answer is out: the messages it covers no longer wait for you, unless it only said you would check."""
     if (draft["held_reason"] or "").startswith(NOT_COVERED):
         return
-    conn.execute("UPDATE reply SET resolved=1, handled_by='human' WHERE company_id=? AND id<=? AND resolved=0",
-                 (draft["company_id"], draft["reply_id"]))
+    conn.execute("UPDATE reply SET resolved=1, handled_by=? WHERE company_id=? AND id<=? AND resolved=0",
+                 (by, draft["company_id"], draft["reply_id"]))
     co = db.get_company(conn, draft["company_id"])
     if not conn.execute("SELECT 1 FROM reply WHERE company_id=? AND resolved=0 AND classification='unclear'",
                         (co["id"],)).fetchone():

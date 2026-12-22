@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprinto outreach agent - live results</title>
+<link rel="stylesheet" href="/static/live.css?v=3">
+</head>
+<body>
+<div class="page">
+<header class="top">
+  <div><h1>Sprinto outreach agent - live results</h1><p id="who"></p></div>
+  <p class="pulse" id="pulse"><i></i><span>Connecting…</span></p>
+</header>
+<nav class="jump" aria-label="Parts of the demo">
+  <a href="#p1"><b class="n">1</b>ICP-fit companies</a><a href="#p2"><b class="n">2</b>Review and send</a><a href="#p3"><b class="n">3</b>Live conversations and results</a>
+</nav>
+<p id="paused" class="paused" hidden>Everything is paused. Nothing is read or sent until you press Resume.</p>
+
+<div class="row first">
+  <section class="card" id="p1"><h2><b class="n">1</b><span>ICP-fit companies (minimum <span id="fit-min">3</span>)</span></h2><div id="fit" class="wide"></div></section>
+  <section class="card" id="p2"><h2><b class="n">2</b>Review and send</h2>
+    <p id="rev-empty" class="empty">No first email is waiting.</p>
+    <form id="rev" hidden>
+      <p class="k">To (hard-coded)</p><p class="v" id="rev-to"></p>
+      <label class="k" for="rev-subject">Subject (company name included)</label>
+      <p class="v" id="rev-subject-text"></p><input id="rev-subject" autocomplete="off" hidden>
+      <div class="mail" id="rev-text"></div><textarea id="rev-body" rows="14" aria-label="Email text" hidden></textarea>
+      <label class="k" id="rev-whyline" hidden>Why the change (optional)<input id="rev-why" maxlength="300" autocomplete="off"></label>
+      <p id="rev-held" class="held" hidden></p>
+      <label class="tick" id="rev-okline" hidden><input type="checkbox" id="rev-ok"> I checked this text and it is true</label>
+      <div class="acts"><button type="button" id="rev-edit">Edit</button><button type="button" class="gold" id="rev-send">Approve and send</button>
+        <span class="pager" id="rev-pager" hidden><button type="button" id="rev-prev" aria-label="Previous draft">‹</button><span id="rev-n"></span><button type="button" id="rev-next" aria-label="Next draft">›</button></span></div>
+      <p class="note">Nothing is sent until a person clicks Send</p>
+    </form></section>
+</div>
+
+<section class="card" id="p3"><h2><b class="n">3</b>Counters</h2><dl class="tiles" id="counters"></dl></section>
+
+<div class="row talk">
+  <section class="card"><h2><b class="n">4</b>Conversations</h2><div id="chat-list"></div><p class="note">New replies appear on their own</p></section>
+  <section class="card"><h2><b class="n">4</b><span id="chat-title">Full email chain</span></h2><div id="chat" tabindex="0" role="log" aria-label="Full email chain"></div></section>
+  <section class="card"><h2><b class="n">5</b>Agent's reading of the last reply</h2><div id="reading"></div></section>
+</div>
+
+<div class="row last">
+  <section class="card"><h2><b class="n">6</b>Action log</h2><ol id="log" tabindex="0" aria-label="Action log"></ol></section>
+  <section class="card"><h2><b class="n">7</b>Meetings</h2><div id="meets"></div><p class="note">Shows who, what time, and whether the invite went out</p></section>
+  <section class="card"><h2><b class="n">8</b>Disagreement score</h2><div id="score"></div></section>
+</div>
+
+<footer><a href="/evidence">Test results and costs</a><a href="/" id="full" hidden>Full dashboard</a>
+  <button type="button" id="pause" hidden>Pause everything</button><button type="button" id="unlock" hidden>Operator PIN</button></footer>
+</div>
+<p id="notice" role="status" hidden></p>
+<dialog id="pin"><form method="dialog"><h2>Operator PIN</h2><p>Anyone can watch. Only the operator can send, edit or pause.</p>
+  <input id="pin-value" type="password" inputmode="text" autocomplete="off" aria-label="Operator PIN"><p id="pin-error" class="held" hidden></p>
+  <div class="acts"><button type="button" id="pin-cancel">Cancel</button><button type="submit" class="gold">Unlock</button></div></form></dialog>
+<script src="/static/live.js?v=3"></script>
+</body>
+</html>

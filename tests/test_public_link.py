@@ -1,0 +1,210 @@
+"""The public Demo Day link: who may do what, the pause button, the fixed inbox, the second reader and the upload."""
+import base64
+import json
+import os
+import sqlite3
+import subprocess
+
+import pytest
+from fastapi.testclient import TestClient
+
+from leadengine import __main__ as cli, access, config, db, hosting, llm, scheduler, web
+from leadengine.outreach import second
+from tests.test_auto import live, say  # noqa: F401
+from tests.test_full_rehearsal import play  # noqa: F401
+from tests.test_reply_reliability import gmail  # noqa: F401
+
+URL = "https://demo.up.example"
+
+
+@pytest.fixture()
+def public(live, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("OPERATOR_PIN", "secret-42")
+    monkeypatch.setattr(access, "_wrong", [])
+    return live, web.create_app(live.path, with_scheduler=False)
+
+
+def visitor(app):
+    return TestClient(app, base_url=URL, follow_redirects=False)
+
+
+def operator(app):
+    c = visitor(app)
+    assert c.post("/api/unlock", json={"pin": "secret-42"}).status_code == 200
+    return c
+
+
+def test_a_visitor_can_watch_and_nothing_else(public):
+    p, app = public
+    v = visitor(app)
+    assert v.get("/live").status_code == v.get("/evidence").status_code == v.get("/api/evidence").status_code == v.get("/healthz").status_code == 200
+    assert v.get("/").headers["location"] == "/live"
+    s = v.get("/api/live").json()
+    assert s["operator"] is False and s["pin"] is True
+    assert all(c["email"].count("…") == 1 for c in s["fit"]) and "maya.lindqvist@" not in json.dumps(s)
+    did = p.draft("Brackenly")["id"]
+    skip = {"/api/unlock", "/live", "/evidence", "/", "/api/live", "/api/evidence", "/healthz"}
+    tried = 0
+    for r in app.routes:                                   # every other route, including ones added later
+        if getattr(r, "methods", None) and r.path not in skip:
+            url = r.path.replace("{did}", str(did)).replace("{cid}", "1").replace("{rid}", "1").replace("{item_id}", "1")
+            for m in r.methods - {"HEAD"}:
+                assert v.request(m, url, json={} if m != "GET" else None).status_code == 401, (m, url)
+                tried += 1
+    assert tried > 25 and not p.outbox()
+
+
+def test_the_operator_can_send_and_a_made_up_cookie_cannot(public):
+    p, app = public
+    v = visitor(app)
+    v.cookies.set(access.COOKIE, "0" * 64)
+    d = p.draft("Brackenly")
+    text = {"subject": d["subject"], "body": d["body"]}
+    assert v.post(f"/api/drafts/{d['id']}/approve", json=text).status_code == 401
+    o = visitor(app)
+    r = o.post("/api/unlock", json={"pin": "secret-42"})
+    assert all(w in r.headers["set-cookie"] for w in ("HttpOnly", "Secure", "SameSite=strict"))
+    assert "secret-42" not in r.headers["set-cookie"]
+    assert o.post(f"/api/drafts/{d['id']}/approve", json=text).status_code == 200
+    assert o.post(f"/api/drafts/{d['id']}/send", json={}).json()["ok"] and len(p.outbox()) == 1
+    assert "maya.lindqvist@" in json.dumps(o.get("/api/live").json())
+
+
+def test_guessing_the_pin_is_stopped(public):
+    v = visitor(public[1])
+    assert [v.post("/api/unlock", json={"pin": str(i)}).status_code for i in range(11)] == [403] * 10 + [429]
+    assert v.post("/api/unlock", json={"pin": "secret-42"}).status_code == 429
+
+
+def test_without_a_pin_nothing_changes_on_your_own_computer(live, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("OPERATOR_PIN", raising=False)
+    v = visitor(web.create_app(live.path, with_scheduler=False))
+    assert v.get("/").status_code == 200 and v.get("/api/live").json()["operator"] is True
+
+
+def test_pause_stops_everything_and_resume_answers_what_waited(public):
+    p, app = public
+    p.send("Brackenly")
+    o = operator(app)
+    o.post("/api/pause", json={"on": True})
+    n = len(p.outbox())
+    assert not p.send("Dovetide")["ok"] and len(p.outbox()) == n
+    p.c.commit()
+    p.readings["What does it do?"] = {"classification": "question", "words": "What does it do?", "why": "t"}
+    p.gmail.add([("From", os.environ["REDIRECT_TO"])], "What does it do?", p.one("SELECT thread_id FROM send")["thread_id"])
+    assert scheduler.check_replies(p.path) and not p.one("SELECT 1 FROM reply") and len(p.outbox()) == n
+    assert visitor(app).get("/api/live").json()["paused"] is True
+    o.post("/api/pause", json={"on": False})
+    scheduler.check_replies(p.path)
+    assert p.one("SELECT 1 FROM reply") and len(p.outbox()) == n + 1
+    assert p.send("Dovetide")["ok"]
+
+
+def test_the_real_demo_has_one_inbox_whatever_the_settings_say(monkeypatch):
+    for k in ("AUTO_REPLY", "ZOHO_SYNC", "FOLLOW_UPS", "ALERT_DRAFTS", "DAILY_SEND_CAP"):
+        monkeypatch.setenv(k, "x")
+    monkeypatch.setenv("REDIRECT_TO", "somebody@else.org")
+    assert cli.demo_day_settings(practice=True) == "somebody@else.org"
+    assert cli.demo_day_settings(practice=False) == config.env("REDIRECT_TO") == "info@dayoneconsulting.in"
+
+
+# ---- the second reader ----
+
+def test_distance():
+    assert second.distance("Interested", "Interested") == 0 and second.distance("Interested", "Not interested") == 1
+    assert second.distance("Hesitant", "Needs more info") == .33 and second.distance("Wrong person", "Other") == 0
+
+
+def test_the_second_reader_never_sees_the_label_and_changes_nothing(live, monkeypatch):  # noqa: F811
+    live.send("Brackenly")
+    r, out = say(live, "Brackenly", "We have looked at a few tools already.", hesitant=True)
+    asked, real = [], llm.ask_json
+
+    def ask(prompt, **k):
+        if not prompt.startswith("TASK: second_reader"):
+            return real(prompt, **k)
+        asked.append((prompt, k["model"]))
+        return {"label": "Not interested", "why": "They have tools"}
+    monkeypatch.setattr(llm, "ask_json", ask)
+    n = len(live.outbox())
+    assert second.read_waiting(live.path) == 1 and second.read_waiting(live.path) == 0
+    got = live.one("SELECT * FROM reply WHERE id=?", r["id"])
+    assert json.loads(got["second_json"])["score"] == .33 and got["reading_json"] == r["reading_json"]
+    prompt, model = asked[0]
+    assert len(asked) == 1 and model == second.DEFAULT_MODEL and "We have looked" in prompt
+    assert json.loads(r["reading_json"])["why"] not in prompt.split("THE EMAIL THEY ANSWER:")[1] and len(live.outbox()) == n
+
+
+def test_an_unusable_second_reading_is_left_out_not_invented(live, monkeypatch):  # noqa: F811
+    live.send("Brackenly")
+    say(live, "Brackenly", "What is it?")
+    calls = []
+    monkeypatch.setattr(llm, "ask_json", lambda *a, **k: calls.append(1) or {"label": "Great"})
+    for _ in range(5):
+        assert second.read_waiting(live.path) == 0
+    assert len(calls) == second.TRIES and live.one("SELECT second_json s FROM reply")["s"] is None
+
+
+# ---- the upload ----
+
+@pytest.fixture()
+def root(tmp_path, monkeypatch, path, listed):
+    (tmp_path / "leadengine").mkdir()
+    (tmp_path / "leadengine" / "x.py").write_text("")
+    for n in ("Dockerfile", "requirements.txt", ".env", "outreach.env"):
+        (tmp_path / n).write_text("TOPSECRET")
+    (tmp_path / "Dockerfile").write_text("")
+    (tmp_path / "requirements.txt").write_text("")
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    monkeypatch.setattr(config, "SECRETS_DIR", tmp_path / "home")
+    monkeypatch.setattr(hosting, "SEED", tmp_path / "seed")
+    monkeypatch.setenv("LEADENGINE_DB", path)
+    return tmp_path
+
+
+def test_the_upload_holds_the_companies_and_no_keys(root):
+    out = hosting.pack(log=lambda m: None)
+    assert not [f for f in out.rglob("*") if f.is_file() and (b"TOPSECRET" in f.read_bytes() or f.name.endswith(".env"))]
+    c = sqlite3.connect(out / "seed" / "leads.db")
+    assert c.execute("SELECT name FROM company").fetchone()[0] == "Acme"
+    hosting.pack(log=lambda m: None)                       # again: replaces its own folder
+    (root / "mine").mkdir()
+    with pytest.raises(SystemExit):
+        hosting.pack(root / "mine", log=lambda m: None)    # never somebody else's
+
+
+def test_settings_travel_through_input_only(root, monkeypatch, capsys):
+    monkeypatch.setenv("OPERATOR_PIN", "secret-42")
+    monkeypatch.setenv("LLM_API_KEY", "key-value")
+    (root / "home").mkdir()
+    (root / "home" / "gmail_token.json").write_text('{"refresh_token": "tok-value"}')
+    calls = []
+    hosting.push_settings(run=lambda cmd, **k: calls.append((cmd, k["input"])) or subprocess.CompletedProcess(cmd, 0))
+    sent = {cmd[3]: value for cmd, value in calls}
+    assert sent["LLM_API_KEY"] == "key-value" and b"tok-value" in base64.b64decode(sent["GMAIL_TOKEN_B64"])
+    shown = capsys.readouterr().out + json.dumps([c for c, _ in calls])
+    assert not any(s in shown for s in ("key-value", "secret-42", sent["GMAIL_TOKEN_B64"]))
+
+
+def test_a_restart_keeps_the_demo_and_a_new_upload_replaces_only_an_unused_one(root, monkeypatch):
+    for k in ("EMAIL_PROVIDER", "LEADENGINE_REPORTS", "PRACTICE"):
+        monkeypatch.setenv(k, "")
+    monkeypatch.setenv("OPERATOR_PIN", "")
+    with pytest.raises(SystemExit):
+        hosting.prepare()
+    monkeypatch.setenv("OPERATOR_PIN", "secret-42")
+    monkeypatch.setenv("GMAIL_TOKEN_B64", base64.b64encode(b"{}").decode())
+    (root / "seed").mkdir()
+    hosting.slim_copy(config.db_path(), root / "seed" / "leads.db")
+    assert hosting.prepare() is False and (root / "home" / "gmail_token.json").read_text() == "{}"
+    here = root / "data" / "leads.db"
+    with db.connect(str(here)) as c:
+        c.execute("UPDATE company SET name='Changed'")
+    hosting.prepare()
+    name = lambda: sqlite3.connect(here).execute("SELECT name FROM company").fetchone()[0]      # noqa: E731
+    assert name() == "Acme"
+    with db.connect(str(here)) as c:
+        c.execute("UPDATE company SET name='Changed'")
+        c.execute("INSERT INTO send_attempt(key, company_id, provider, real, intended_to, subject, body) VALUES ('k',1,'x',0,'a','b','c')")
+    monkeypatch.setenv("PRACTICE", "on")
+    assert hosting.prepare() is True and name() == "Changed"

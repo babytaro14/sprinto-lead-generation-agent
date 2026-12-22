@@ -91,7 +91,12 @@ def choose(conn, b, state, reply, refusal):
     allow = allowed(state, has_reply)
     if not allow:
         return None, None, allow
-    if config.llm_enabled():
+    from ..outreach import auto
+    # Answering live: where the state leaves one possible step and the reply names no time, there is nothing to decide.
+    quick = auto.enabled() and (allow in (["propose_time"], ["update_crm"]) or
+                                (allow == ["check_calendar"] and not ABOUT_TIMES.search(reply or "")))
+    if config.llm_enabled() and not quick:
+        conn.commit()                    # never hold the database while the model thinks
         tz = cal.local_tz()
         a, z, minutes, max_days = cal.window()
         prompt = PROMPT.format(
@@ -274,7 +279,7 @@ def run(conn, booking_id, reply=None):
 
 # ---- entry points --------------------------------------------------------------------------------------
 
-def start(conn, company_id, reply_text, send_id=None):
+def start(conn, company_id, reply_text, send_id=None, answer=None):
     if not enabled():
         return None
     if conn.execute("SELECT 1 FROM booking WHERE company_id=?", (company_id,)).fetchone():
@@ -284,6 +289,8 @@ def start(conn, company_id, reply_text, send_id=None):
     if not s:
         return None
     state = new_state("interested")
+    if answer:
+        state["answer_first"] = answer
     bid = conn.execute("INSERT INTO booking(company_id, contact_id, send_id, state_json) VALUES (?,?,?,?)",
                        (company_id, s["contact_id"], s["id"], json.dumps(state))).lastrowid
     b, _ = load(conn, bid)
@@ -292,10 +299,10 @@ def start(conn, company_id, reply_text, send_id=None):
     return run(conn, bid, reply_text)
 
 
-def on_reply(conn, company_id, label, body):
+def on_reply(conn, company_id, label, body, answer=None):
     b = db.one(conn.execute("SELECT * FROM booking WHERE company_id=?", (company_id,)))
     if not b:
-        return start(conn, company_id, body) if label == "interested" else None
+        return start(conn, company_id, body, answer=answer) if label == "interested" else None
     if b["status"] in ("done", "escalated") or label in ("out_of_office", "bounce"):
         return None
     _, state = load(conn, b["id"])
