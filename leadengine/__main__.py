@@ -59,6 +59,7 @@ def main():
     s.add_argument("--no-schedule", action="store_true")
     r = sub.add_parser("run")
     r.add_argument("--limit", type=int, default=None)
+    r.add_argument("--further", action="store_true")      # the past year, and job ads that mention a first certification
     d = sub.add_parser("demo")
     d.add_argument("--no-serve", action="store_true")
     d.add_argument("--port", type=int, default=8001)
@@ -131,7 +132,7 @@ def main():
         uvicorn.run(create_app(with_scheduler=not a.no_schedule), host="127.0.0.1", port=a.port)
     elif a.cmd == "run":
         from . import pipeline
-        rid = pipeline.run_daily("cli", research_limit=a.limit)
+        rid = pipeline.run_further(limit=a.limit or 25) if a.further else pipeline.run_daily("cli", research_limit=a.limit)
         print("run id:", rid)
     elif a.cmd == "rescore":
         from . import pipeline

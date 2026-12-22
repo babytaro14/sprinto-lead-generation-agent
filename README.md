@@ -58,6 +58,10 @@ What may leave without a click is decided in `outreach/auto.py`, not by the mode
 
 This writes the graded test report to `reports/test-report.md`: over 380 checks with a severity, some graded by a model. It sends nothing and uses the real model. One failed Critical case means "does not ship"; a case that could not run is never counted as passed. `--offline` skips the model cases.
 
+### Too few companies?
+
+`python -m leadengine run --further` looks back a year across more industries, and at job ads for a first security or compliance hire. The scoring and the 70-point bar are the same. Before any company is passed on, its own site is searched once more for a certificate, because many trust centres cannot be read directly.
+
 ### The public link
 
 `demo-day` without `--practice` always writes to the Demo Day inbox, which is fixed in `config.py`. `--practice` writes to `REDIRECT_TO`.

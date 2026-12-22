@@ -73,7 +73,8 @@ def test_found_link_is_preferred_over_guessed_route(conn, monkeypatch):
     })
     status, c, ev = run(conn)
     assert ev["compliance"]["value"] == "not_mentioned"      # a real security page that names no certification
-    assert f"https://trust.{H}/" not in calls and f"https://{H}/security" not in calls
+    assert f"https://trust.{H}/" not in calls
+    assert calls.index(f"https://{H}/legal/security-overview") < calls.index(f"https://{H}/security") == len(calls) - 1   # last check only
     assert calls.index(f"https://{H}/legal/security-overview") < 3
 
 
@@ -141,3 +142,24 @@ def test_page_cap_holds_with_many_found_links_and_boards(conn, monkeypatch):
     assert len(calls) == research.MAX_EXTRA_FETCHES + 1      # homepage + 4, pages and ATS feeds together
     assert c["status"] != "dropped" or c["disqualifier"]      # unanswered signals go to a human, never a silent drop
     assert rubric.QUALIFY == 70 and rubric.REVIEW == 40
+
+
+def test_a_last_search_of_their_own_site_finds_a_certificate_or_a_sprinto_customer(conn, monkeypatch):
+    """One trust centre read as empty and another was closed to robots: both were about to be called uncertified."""
+    pages = {f"https://{H}/": {"text": HOME, "links": links(("/careers", "Careers"), ("/solutions/compliance", "Compliance"))},
+             f"https://{H}/solutions/compliance": {"text": "Never miss a tax deadline again.", "title": "Borderless compliance"},
+             f"https://{H}/careers": CAREERS}
+    boards = {("greenhouse", "acme"): (["GRC Manager"], [JD], "https://boards.greenhouse.io/acme")}
+    for found, why in [
+            ({"title": "Acme is SOC 2 Type 2 Compliant", "snippet": "SOC 2 is rare in telecoms."}, "Already certified (SOC 2)"),
+            ({"title": "Trust Center", "snippet": "We are excited to announce that Acme has achieved SOC 2 Type 2 compliance."}, "Already certified (SOC 2)"),
+            ({"title": "Security", "snippet": "We adhere to the highest standards, including SOC 2 Type 2, and ISO/IEC 27001:2022."}, "Already certified (SOC 2"),
+            ({"title": "Trust Center", "snippet": "SOC 2 is in progress."}, None),
+            ({"title": "Product updates", "snippet": "AICPA SOC 2 Type II audited"}, "Already certified (SOC 2)"),
+            ({"title": "Acme Security Controls | By Sprinto", "snippet": "Explore the controls. Powered by Sprinto."}, "Already a Sprinto customer"),
+            ({"title": "What is SOC 2? | Acme blog", "snippet": "Your vendors should be SOC 2 compliant."}, None)]:
+        site(monkeypatch, pages, boards)
+        monkeypatch.setattr(search, "serper", lambda c, q, **k: [{**found, "link": f"https://{H}/x"}] if q == f"site:{H} SOC 2" else [])
+        conn.execute("UPDATE company SET status='new', disqualifier=NULL WHERE website=?", (H,))
+        _, c, _ = run(conn)
+        assert (c["disqualifier"] or "").startswith(why) if why else c["disqualifier"] is None, (found, c["disqualifier"])

@@ -58,7 +58,7 @@ _SELF_CLAIM = re.compile(r"\b(?:we(?:'re|'ve| are| have| hold| maintain)?|our)\b
                          r"|\b(?:achieve[sd]?|completes?|completed|obtain(?:s|ed)?|earn(?:s|ed)?|receive[sd]?)\b[^.]{0,40}?"
                          r"\b(?:soc|iso|pci|hitrust|fedramp|csa|cmmc)", re.I)
 _BADGE = re.compile(r"(?:soc\s*-?\s*2|iso\s*/?\s*(?:iec\s*)?27001|hitrust|pci[\s-]*dss)\s*(?:type\s*(?:ii|2|i|1)\s*)?"
-                    r"(?:certified|compliant|attested|certification)", re.I)
+                    r"(?:certified|compliant|attested|audited|certification)", re.I)
 
 
 # "We help teams get SOC 2 compliant" describes the product, not the company's own audit.
@@ -90,7 +90,9 @@ def self_attested(quote, kind, company=""):
         r"\b(?:achieve[sd]?|complete[sd]?|earn(?:s|ed)?|obtain(?:s|ed)?|is (?:now )?(?:soc|iso))", q, re.I))
 
 
-_SEC_PATH = re.compile(r"trust|security|compliance|soc-?2|iso-?27001|privacy", re.I)
+CLAIMS_CERTIFICATE = re.compile(r"\b(?:soc\s*-?\s*2|iso(?:/iec)?\s*27001)\b[^.]{0,25}?\b(?:certified|certification|compliant|compliance|audited|attest\w*)", re.I)
+# "compliance" or "privacy" in an address is not enough: tax and hiring products have /compliance pages too.
+_SEC_PATH = re.compile(r"trust|security|soc-?2|iso-?27001", re.I)
 _SEC_TEXT = re.compile(r"encrypt|penetration test|pen ?test|vulnerabilit|access control|incident response|"
                        r"trust cent(?:er|re)|security (?:program|practices|policies|overview)|subprocessors?|"
                        r"responsible disclosure|data protection|\bsoc\s*-?\s*2\b|\biso\s*27001\b", re.I)

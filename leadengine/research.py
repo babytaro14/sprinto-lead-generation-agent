@@ -438,6 +438,32 @@ class Investigation:
                                    + ", ".join(self.missing(stage)))
             self.act(url, kind)
 
+    def look_again_for_certificate(self):
+        """Writing "you need SOC 2" to a company that has it, or that already uses Sprinto, is the worst mistake here. So
+        before one is passed on: its own /security page, then a search of its own site only. Trust centres are often
+        drawn by script and read as empty, but the search result still carries their words."""
+        own = registrable(self.host)
+        self.attempts = MAX_EXTRA_FETCHES + 1 - 2        # two pages of its own, whatever the research used
+        self.read(f"https://{self.host}/security", "security")
+        settled = lambda: self.ev["compliance"]["value"] == "certified" and self.ev["compliance"]["self_attested"]  # noqa: E731
+        if settled():
+            return
+        for r in search.serper(self.conn, f"site:{own} SOC 2", num=10) or []:
+            host = (urlsplit(r["link"]).hostname or "").lower()
+            url = r["link"] if registrable(host) == own else f"https://{self.host}/"
+            text = f"{r['title']}. {r['snippet']}"
+            if re.search(r"\b(?:powered )?by sprinto\b", text, re.I) and re.search(r"trust|security|controls", r["title"], re.I):
+                E.merge_compliance(self.ev, None, [], "Sprinto", "", url)
+                return
+            for part in re.split(r"(?<=[.!?])\s+", text):
+                # On their own security or trust page, naming the certificate is enough; elsewhere they must claim it.
+                own_page = re.search(r"trust (?:cent(?:er|re)|hub)|^security\b", r["title"], re.I) and re.search(r"\bsoc\s*-?\s*(?:2|ii)\b|\biso\b[^.]{0,8}27001", part, re.I)
+                if (own_page or E.CLAIMS_CERTIFICATE.search(part)) and E.self_attested(part, "security" if own_page else "", self.name):
+                    fw = [f for f in ("SOC 2", "ISO 27001") if f[:3].lower() in part.lower()]
+                    E.merge_compliance(self.ev, "certified", fw, None, f"Search result \"{r['title']}\": {part}", url, "api")
+                    self.ev["compliance"].update(self_attested=True, self_quote=part[:300], self_url=url)
+                    return
+
     def decision_gaps(self, stage):
         self.settle_negatives()
         total, bd, _, _ = rubric.score(self.ev, stage)
@@ -481,6 +507,13 @@ class Investigation:
             self.flags.append("cert_unfound")
         total, bd, conf, reasons = rubric.score(ev, stage)
         dq = drop_reason or rubric.disqualifier(ev, stage, self.customer)
+        if not dq and total >= rubric.REVIEW and not ev["compliance"]["self_attested"] and ev["compliance"]["value"] != "in_progress":
+            self.look_again_for_certificate()
+            self.persist()
+            total, bd, conf, reasons = rubric.score(ev, stage)
+            dq = rubric.disqualifier(ev, stage, self.customer)
+            if ev["compliance"]["value"] not in (None, "not_mentioned") and "cert_unfound" in self.flags:
+                self.flags.remove("cert_unfound")
         incomplete = any(f.startswith("research_") or f.startswith("fetch_") for f in self.flags)
         unknown, stake = rubric.unknown_signals(bd), rubric.at_stake(total, bd)
         if not dq and stake:

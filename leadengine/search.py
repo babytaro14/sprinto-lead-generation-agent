@@ -65,7 +65,7 @@ def serper(conn, query, num=10, ttl=LOOKUP_TTL, kind="search", tbs=None):
         raise ValueError("LinkedIn queries are disabled (decision D3)")
     if not serper_enabled() or state["serper_off"]:
         return None
-    key = f"serper:{num}:{query}" if kind == "search" else f"serper-{kind}:{num}:{tbs}:{query}"
+    key = f"serper:{num}:{query}" if kind == "search" and not tbs else f"serper-{kind}:{num}:{tbs}:{query}"
     cached = db.cache_get(conn, key, ttl)
     if cached is not None:
         return cached

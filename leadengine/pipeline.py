@@ -400,6 +400,98 @@ def second_pass(conn, log, stats, run_id):
     log(f"After the second pass: {fit_count(conn)} fit" + ("" if fit_count(conn) >= want else ". Still too few: the bar was not lowered"))
 
 
+# `run --further`: the past year instead of the past weeks, in the fields where buyers ask for a certificate, and job ads
+# that say the work on one has only begun. Same Stage 1, research, scoring and bar as every other search.
+FURTHER_NEWS = [f'raises {st} {field} software' for field in (
+    "healthcare operations", "HR payroll", "fintech infrastructure", "insurance", "legal", "procurement", "logistics", "data platform",
+    "customer support AI", "construction", "manufacturing", "accounting automation", "recruiting", "clinical trials", "property management",
+    "education", "supply chain", "government", "sales automation") for st in ("Series A", "Series B")]
+# Plain words: the search service answers quoted phrases with nothing.
+FURTHER_JOBS = [f"site:jobs.ashbyhq.com {words}" for words in (
+    "first compliance hire SOC 2 Series A SaaS", "SOC 2 readiness Series A", "first GRC hire build compliance program",
+    "GRC lead ISO 27001 from scratch startup", "security compliance lead first hire enterprise customers",
+    "compliance manager SOC 2 Series B software", "founding security engineer SOC 2 customers",
+    "we are pursuing SOC 2 enterprise customers", "lead our first SOC 2 audit", "obtain SOC 2 Type I startup",
+    "HIPAA SOC 2 program from zero healthcare AI Series A", "first security hire Series A SaaS")]
+FURTHER_JOBS += [f"site:{board} {words}" for board in ("job-boards.greenhouse.io", "jobs.lever.co") for words in (
+    "first security compliance hire SOC 2 startup Series A", "build GRC program from scratch SOC 2 SaaS Series B")]
+_AD_NAME = re.compile(r"(?:\s@\s|\bat\s)([A-Z0-9][\w.&' -]{1,40}?)(?:\s*[-|(\u2013\u00b7].*)?$")
+
+
+def funding_story(conn, name):
+    """The headline that names this company and its Series A-C round, or None. An ad alone never proves a round."""
+    # The past year only: an old round once passed a company that had long been listed.
+    for r in search.serper(conn, f"{name} raises Series funding round startup", num=10, tbs="qdr:y") or []:
+        title, st = r["title"], ingest.stage_from_title(r["title"])
+        if st in TARGET and search.mentions(name, title) and ingest.FUNDING_FILTER.search(title) and ingest.stage_in_same_clause(title, name):
+            return r
+    return None
+
+
+def collect_further(conn, log):
+    items, seen, ads = [], set(), {}
+    for q in FURTHER_JOBS:
+        for r in search.serper(conn, q, num=10, ttl=search.NEWS_TTL) or []:
+            m = _AD_NAME.search(r["title"])
+            if m:
+                ads.setdefault(ingest.clean_name(m.group(1)), r["title"])
+    known = {norm_name(r["name"]) for r in conn.execute("SELECT name FROM company WHERE name IS NOT NULL")}
+    for name in [n for n in ads if n and norm_name(n) not in known][:45]:
+        r = funding_story(conn, name)
+        if r:
+            items.append({"title": r["title"], "link": r["link"], "key": r["link"], "summary": r["snippet"][:300], "published": None,
+                          "source": "job_ad", "preset": {"company": name, "stage": ingest.stage_from_title(r["title"]), "b2b": None,
+                          "amount": ingest.amount_from_title(r["title"]), "one_liner": None, "quote": r["title"]}})
+    n = len(items)
+    for q in FURTHER_NEWS:
+        for r in search.serper(conn, q, num=10, ttl=search.NEWS_TTL, kind="news", tbs="qdr:y") or []:
+            k = re.sub(r"[^a-z0-9]", "", r["title"].lower())[:80]
+            if k and k not in seen and ingest.FUNDING_FILTER.search(r["title"]) and not ingest.ROUNDUP_TITLE.search(r["title"]):
+                seen.add(k)
+                items.append({"title": r["title"], "link": r["link"], "key": r["link"], "summary": r["snippet"][:300], "published": None,
+                              "source": "google_news"})
+    log(f"Further back: {len(ads)} companies advertising security or compliance work, {n} of them with a Series A-C story; "
+        f"{len(items) - n} funding stories from the past year")
+    return items
+
+
+def run_further(path=None, limit=25):
+    if not _lock.acquire(blocking=False):
+        return None
+    try:
+        with db.connect(path) as conn:
+            if db.dataset(conn) == "dummy":
+                raise RuntimeError("this is the dummy dataset: live runs are refused")
+            run_id = conn.execute("INSERT INTO run(trigger) VALUES ('further')").lastrowid
+            conn.commit()
+            log, stats, want = RunLog(conn, run_id), {}, config.env_int("MIN_FIT", 3)
+            search.reset_run()
+            contacts.reset_run()
+            llm.reset_usage()
+            try:
+                cands = stage1(conn, collect_further(conn, log), log, stats)
+                cands.sort(key=lambda c: c["source"] != "job_ad")          # the clearest need first
+                add_candidates(conn, cands, run_id, log, stats)
+                for r in db.rows(conn.execute("SELECT id FROM company WHERE status='new' ORDER BY id LIMIT ?", (limit,))):
+                    try:
+                        research.research(conn, r["id"], log)
+                    except Exception as e:
+                        log(f"  research failed for company {r['id']}: {type(e).__name__}: {e}")
+                    conn.commit()
+                    if fit_count(conn) >= want + 2:
+                        break
+                rank_and_contact(conn, log, stats, run_id)
+                status = "done"
+            except Exception:
+                log(traceback.format_exc())
+                status = "failed"
+            stats["cost"] = run_cost()
+            conn.execute("UPDATE run SET status=?, stats_json=?, finished_at=? WHERE id=?", (status, json.dumps(stats), db.now(), run_id))
+            return run_id
+    finally:
+        _lock.release()
+
+
 def run_daily(trigger="manual", path=None, research_limit=None):
     if not _lock.acquire(blocking=False):
         return None

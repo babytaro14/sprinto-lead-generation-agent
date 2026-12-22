@@ -81,7 +81,7 @@ def pick_site(name, urls, exclude_host=""):
         if not host or parts.scheme not in ("http", "https"):
             continue
         reg = registrable(host)
-        if reg in skip:
+        if reg in skip or reg.endswith((".edu", ".gov", ".ac.uk", ".mil")):      # "Pace" is not Pace University
             continue
         score = match_score(name, host)
         if score:
