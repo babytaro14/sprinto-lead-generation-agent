@@ -65,8 +65,8 @@ function draw() {
   $("#full").hidden = S.operator === false; $("#pause").hidden = !S.operator; $("#pause").textContent = S.paused ? "Resume" : "Pause everything"; $("#unlock").hidden = !S.pin || S.operator;
 
   $("#fit-n").textContent = `${S.fit.length} matched`;
-  put("#fit", (S.fit.length ? `<table class="t icp"><thead><tr><th scope="col" style="width:13%">Company</th><th scope="col" style="width:38%">Why it fits</th><th scope="col" style="width:11%">Contact</th><th scope="col" style="width:13%">Designation</th><th scope="col" style="width:25%">Email</th></tr></thead><tbody>${S.fit.map((c) =>
-    `<tr><th scope="row"><button type="button" class="co" data-key="c${c.id}" data-side="${c.id}">${esc(c.name)}</button></th><td>${esc(why(c))} ${sources(c).slice(0, 3).map((s, i) => `<button type="button" class="src" data-key="s${c.id}-${i}" data-side="${c.id}" data-source="${i}">${s.name}</button>`).join(", ")}</td><td>${esc(c.person || "Not found yet")}</td><td>${role(c.title || "")}</td><td><span class="mail">${mailbox(c.email || "")}</span></td></tr>`).join("")}</tbody></table>` : `<p class="dim">No company fits yet.</p>`)
+  put("#fit", (S.fit.length ? `<table class="t icp"><thead><tr><th scope="col" style="width:14%">Company</th><th scope="col" style="width:8%">Score</th><th scope="col" style="width:33%">Why it fits</th><th scope="col" style="width:11%">Contact</th><th scope="col" style="width:13%">Designation</th><th scope="col" style="width:21%">Email</th></tr></thead><tbody>${S.fit.map((c) =>
+    `<tr><th scope="row"><button type="button" class="co" data-key="c${c.id}" data-side="${c.id}">${esc(c.name)}</button></th><td><button type="button" class="co" data-key="p${c.id}" data-side="${c.id}" aria-label="${esc(c.name)}, ${c.score} points. See the rubric">${c.score}</button></td><td>${esc(why(c))} ${sources(c).slice(0, 3).map((s, i) => `<button type="button" class="src" data-key="s${c.id}-${i}" data-side="${c.id}" data-source="${i}">${s.name}</button>`).join(", ")}</td><td>${esc(c.person || "Not found yet")}</td><td>${role(c.title || "")}</td><td><span class="mail">${mailbox(c.email || "")}</span></td></tr>`).join("")}</tbody></table>` : `<p class="dim">No company fits yet.</p>`)
     + (S.fit.length < S.wanted && live && S.operator !== false ? `<p style="margin-top:14px"><button type="button" class="btn" data-key="more" id="more">Look for more companies</button></p>` : ""));
 
   drawScan(); drawReview(); drawStats(); drawTalks(); drawLog(); drawMeetings(); drawScore();
@@ -200,17 +200,20 @@ $("#card").addEventListener("click", (e) => { const t = e.target.closest("[data-
 $("#card").addEventListener("keydown", (e) => { if (e.key === "Escape") closePoint(true); });
 
 /* ---- the two refresh buttons ---- */
-let scanning = false;
+let scanning = false, scanSays = "";
 function drawScan() {
   const s = S.scan; if (!s) return;
   $("#scan").classList.toggle("on", s.running); $("#scan").disabled = s.running;
-  const d = s.done, line = s.running ? s.step : s.error || (d ? `Last search: ${many(d.stories, "funding story", "funding stories")} read, ${many(d.checked, "new company", "new companies")} checked, ${d.fit.length ? `${d.fit.join(", ")} added` : "none passed the bar"}.` : "");
+  const d = s.done, line = scanSays ? scanSays : s.running ? s.step : s.error || (d ? `Last search: ${many(d.stories, "funding story", "funding stories")} read, ${many(d.checked, "new company", "new companies")} checked, ${d.fit.length ? `${d.fit.join(", ")} added` : "none passed the bar"}.` : "");
   $("#scan-line").hidden = !line; if ($("#scan-line").textContent !== line) $("#scan-line").textContent = line;
   scanning = s.running;
 }
 $("#scan").addEventListener("click", () => asOperator(async () => {
   if (scanning) return;
-  try { await api("/api/scan", {}); await load(true); } catch (x) { notice(x.message, true); }
+  scanSays = "Starting the search"; drawScan();
+  try { await api("/api/scan", {}); scanSays = ""; }
+  catch (x) { scanSays = `The search did not start: ${x.message}`; }            // stays until the next click
+  await load(true); drawScan();
 }));
 $("#check").addEventListener("click", () => asOperator(async () => {
   const b = $("#check"); if (b.disabled) return;
