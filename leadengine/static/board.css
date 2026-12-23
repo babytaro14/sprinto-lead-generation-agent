@@ -120,6 +120,7 @@ html{color-scheme:light}[hidden]{display:none!important}
 .sheet .btn[hidden]{display:none}
 
 .again{display:grid;place-items:center;flex:none;width:32px;height:32px;margin:-5px -6px -5px 4px;border:0;border-radius:8px;background:none;color:#62625f}
+.turn{display:flex}.turn[hidden]{display:none}.turn .again{margin:-5px 0}.turn .again:first-child{margin-left:4px}.turn .again:last-child{margin-right:-6px}
 .again:hover{background:#f1f1ef;color:#171717}.again.on svg{animation:again 1s linear infinite}@keyframes again{to{transform:rotate(360deg)}}
 .scan{margin:-4px 0 12px!important}.score{display:grid;gap:14px;margin-top:10px}.score .gauge{height:6px;margin-top:5px;border-radius:3px;background:#ececea;overflow:hidden}.score .gauge i{display:block;height:100%;border-radius:3px;background:#171717}
 @media (prefers-reduced-motion:reduce){.again.on svg{animation:none;opacity:.4}}

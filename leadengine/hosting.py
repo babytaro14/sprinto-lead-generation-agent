@@ -35,6 +35,34 @@ def started(path):
         c.close()
 
 
+def put_back(conn, name, until, backup):
+    """A first email sent while rehearsing goes back to waiting, so it can be sent again in the demo. Only an email sent
+    by `until`, and only while nobody has answered it: a later start never touches the one sent in the demo. The old
+    draft and the attempt stay as the record (and tell started() that this database is in use)."""
+    s = conn.execute("SELECT s.* FROM send s JOIN company c ON c.id=s.company_id WHERE c.name=? AND s.kind='outreach' AND s.sent_at<=?",
+                     (name, until)).fetchone()
+    if not s or conn.execute("SELECT EXISTS(SELECT 1 FROM reply WHERE company_id=?) OR EXISTS(SELECT 1 FROM booking WHERE company_id=?)"
+                             " OR (SELECT COUNT(*) FROM send WHERE company_id=?)>1", (s["company_id"],) * 3).fetchone()[0]:
+        return False
+    copy = sqlite3.connect(backup)
+    try:
+        conn.backup(copy)
+    finally:
+        copy.close()
+    keep = [r[1] for r in conn.execute("PRAGMA table_info(draft)") if r[1] not in ("id", "status", "approved_at", "sent_at", "created_at")]
+    try:
+        conn.execute(f"INSERT INTO draft({','.join(keep)}) SELECT {','.join(keep)} FROM draft WHERE id=?", (s["draft_id"],))
+        conn.execute("DELETE FROM email_memory WHERE send_id=?", (s["id"],))
+        conn.execute("DELETE FROM send WHERE id=?", (s["id"],))
+        conn.execute("UPDATE company SET status='qualified' WHERE id=? AND status='contacted'", (s["company_id"],))
+        conn.execute("UPDATE audit_log SET action='sent_rehearsal' WHERE action='sent' AND draft_id=?", (s["draft_id"],))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return True
+
+
 def prepare():
     """The public link is always the real demo, to the Demo Day inbox. Practice runs on your own computer."""
     if len(config.env("OPERATOR_PIN")) < 6:
@@ -55,6 +83,8 @@ def prepare():
         from . import db, scan
         with db.connect(str(data / "leads.db")) as c:
             print("Added from the upload:", scan.merge(str(SEED / "leads.db"), c, passed=True), flush=True)
+            if put_back(c, "Wafer", "2026-12-23T09:00:00Z", str(data / "leads-before-put-back.db")):
+                print("Put back to waiting: Wafer", flush=True)
     os.environ.setdefault("LEADENGINE_REPORTS", str(SEED / "reports"))
 
 

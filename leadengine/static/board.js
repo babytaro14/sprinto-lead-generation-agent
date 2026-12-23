@@ -79,7 +79,7 @@ const subjectOf = (d) => `${d.subject.toLowerCase().includes(d.name.toLowerCase(
 function drawReview() {
   if (sending) return;                         // the email being sent stays on screen until the answer is in
   const D = waiting(), d = D[0];
-  $("#rev").hidden = !d; $("#rev-none").hidden = !!d; $("#rev-n").textContent = d ? `${many(D.length, "draft")} waiting` : "";
+  $("#rev").hidden = !d; $("#rev-none").hidden = !!d; $("#rev-n").textContent = !d ? "" : D.length > 1 ? `${S.drafts.indexOf(d) + 1} of ${D.length} drafts` : "1 draft waiting"; $("#rev-turn").hidden = D.length < 2;
   put("#rev-note", sent ? `Sent to ${esc(sent.name)}. <button type="button" class="src" data-key="seen" data-talk="${sent.id}">View conversation</button>` : "Nothing is sent until you approve it.");
   if (!d) return;
   if (front !== d.id) { front = d.id; $("#rev-ok").checked = false; }
@@ -88,6 +88,20 @@ function drawReview() {
   $("#rev-send").disabled = $("#rev-edit").disabled = S.paused;
   $("#rev-held").hidden = $("#rev-okline").hidden = !d.held_reason; $("#rev-held").textContent = d.held_reason || "";
 }
+function turnDraft(by) {                       // the arrows, on screen and on the keyboard: round and round
+  const D = S ? S.drafts : [], i = D.findIndex((d) => d.id === front);
+  if (sending || D.length < 2) return;
+  front = D[(Math.max(i, 0) + by + D.length) % D.length].id; $("#rev-ok").checked = false; drawReview();
+  $("#say").textContent = `Draft for ${waiting()[0].name}`;
+}
+$("#rev-back").addEventListener("click", () => turnDraft(-1));
+$("#rev-next").addEventListener("click", () => turnDraft(1));
+document.addEventListener("keydown", (e) => {
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], at = $("#two").getBoundingClientRect();
+  if (!by || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector("dialog[open]")) return;
+  if (e.target.closest?.("input,textarea,select,[contenteditable],[role=tab]") || at.bottom < 80 || at.top > innerHeight - 80) return;
+  e.preventDefault(); turnDraft(by);
+});
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 $("#rev-send").addEventListener("click", () => asOperator(async () => {
   const d = waiting()[0], b = $("#rev-send"); if (!d || sending) return;

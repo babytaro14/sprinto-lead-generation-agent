@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import subprocess
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -302,3 +303,34 @@ def test_practice_file_holds_only_invented_people():
 def test_browsers_never_keep_an_old_page(live):  # noqa: F811
     v = TestClient(web.create_app(live.path, with_scheduler=False))
     assert all(v.get(u).headers["cache-control"] == "no-cache" for u in ("/live", "/evidence"))
+
+
+def test_a_rehearsal_email_goes_back_to_waiting_once_and_is_really_sent_again(public, tmp_path):
+    p, app = public
+    o, d, until = operator(app), p.draft("Brackenly"), "2026-01-01T00:00:00Z"
+
+    def send(did):
+        w = next(x for x in o.get("/api/live").json()["drafts"] if x["id"] == did)
+        assert o.post(f"/api/drafts/{did}/approve", json={"subject": w["subject"], "body": w["body"], "hash": w["hash"]}).status_code == 200
+        assert o.post(f"/api/drafts/{did}/send", json={}).status_code == 200
+    send(d["id"])
+    n, backup = len(p.outbox()), str(tmp_path / "before.db")
+    with db.connect(p.path) as c:
+        assert hosting.put_back(c, "Brackenly", until, backup) is False              # sent after `until`: never touched
+        c.execute("UPDATE send SET sent_at='2025-12-31T00:00:00Z' WHERE draft_id=?", (d["id"],))
+        c.commit()
+        assert hosting.put_back(c, "Brackenly", until, backup) is True
+        assert not c.execute("PRAGMA foreign_key_check").fetchall()
+    assert sqlite3.connect(backup).execute("SELECT COUNT(*) FROM send").fetchone()[0] == 1
+    assert hosting.started(Path(p.path))                       # an upload still may not replace it
+    s = o.get("/api/live").json()
+    again = next(x for x in s["drafts"] if x["name"] == "Brackenly")
+    assert (again["subject"], again["body"], again["status"]) == (d["subject"], d["body"], "pending")
+    assert s["counters"]["sent"] == 0 and not s["conversations"] and not any("Sent an email" in x["text"] for x in s["log"])
+    send(again["id"])
+    assert len(p.outbox()) == n + 1
+    with db.connect(p.path) as c:
+        assert hosting.put_back(c, "Brackenly", until, backup) is False              # a restart keeps the one sent in the demo
+    assert o.get("/api/live").json()["counters"]["sent"] == 1
+    first = p.outbox()[0]                                 # the one email that has no send row, on purpose: the shared closing check counts the rest
+    p.gmail.box.remove(first)
