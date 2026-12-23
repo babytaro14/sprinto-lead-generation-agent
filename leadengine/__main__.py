@@ -13,7 +13,7 @@
   rehearse --redraft                     the same, with new first emails for leads not emailed yet
   demo-day [--port 8000]                 replies are answered automatically (Session 5). First emails still need you
   demo-day --practice [--port 8003]      the same with the rehearsal's fictional companies
-  host                                   the public link (Railway): reads PORT, OPERATOR_PIN and PRACTICE from its settings
+  host                                   the public link (Railway): always the real demo, only to the Demo Day inbox
   host-settings                          copy your keys and Gmail sign-in to Railway, without showing them
   pack                                   collect what the public link needs in one folder (no keys), ready to upload
   evaluate [--offline]                   the graded test report (Session 5), saved in reports/. Sends nothing
@@ -29,7 +29,7 @@ def demo_day_settings(practice):
     """Only for this process: automatic answers on, everything that could leak or stall the demo off.
     The real demo writes to the fixed Demo Day inbox, whatever outreach.env says. Practice uses your own second inbox."""
     if not practice:
-        os.environ["REDIRECT_TO"] = config.DEMO_INBOX
+        config.LOCKED = True
     to = config.env("REDIRECT_TO")
     if "@" not in to or to.lower().endswith(".example"):
         raise SystemExit("REDIRECT_TO is not set in outreach.env: automatic replies need one fixed inbox.")
@@ -89,7 +89,8 @@ def main():
         raise SystemExit(1 if graded.run(offline=a.offline).totals()["Critical"]["failed"] else 0)
     if a.cmd == "host":
         from . import hosting
-        demo_day(hosting.prepare(), int(config.env("PORT") or 8080), host="0.0.0.0")
+        hosting.prepare()
+        demo_day(False, int(config.env("PORT") or 8080), host="0.0.0.0")
         return
     if a.cmd == "host-settings":
         from . import hosting

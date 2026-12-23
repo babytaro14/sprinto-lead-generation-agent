@@ -17,7 +17,7 @@ import urllib.parse
 import uuid
 import webbrowser
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formatdate, getaddresses, make_msgid
 
 import httpx
 
@@ -153,6 +153,8 @@ class GmailSender:
             raise unclear("Gmail returned an unreadable answer")
 
     def send(self, msg, thread_id=None):
+        if config.LOCKED and ([a.lower() for _, a in getaddresses(msg.get_all("To", []))] != [config.DEMO_INBOX] or msg.get("Cc") or msg.get("Bcc")):
+            raise SendError("this demo only writes to the Demo Day inbox")       # the last check before Gmail
         if not msg.get("From"):
             msg["From"] = self.mailbox() or ""
         if thread_id and not msg.get("In-Reply-To"):

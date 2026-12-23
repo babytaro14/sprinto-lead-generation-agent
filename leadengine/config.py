@@ -12,7 +12,14 @@ load_dotenv(ROOT / "outreach.env", override=False)
 DEMO = False
 
 
+# Demo Day (S5 p31): the one inbox the finished demo writes to. In code, so no setting can point it anywhere else.
+DEMO_INBOX = "info@dayoneconsulting.in"
+LOCKED = False                       # True on the public link and in the real demo: REDIRECT_TO is then always DEMO_INBOX
+
+
 def env(name, default=""):
+    if LOCKED and name == "REDIRECT_TO":
+        return DEMO_INBOX
     return os.environ.get(name, default).strip()
 
 
@@ -39,9 +46,6 @@ def seller_facts():
 def reports_dir():
     return Path(env("LEADENGINE_REPORTS", str(ROOT / "reports")))
 
-
-# Demo Day (S5 p31): the one inbox the finished demo writes to. In code, so no setting can point it anywhere else.
-DEMO_INBOX = "info@dayoneconsulting.in"
 
 USER_AGENT = "LeadEngineResearchBot/0.1 (academic project; respects robots.txt)"
 SECRETS_DIR = Path(env("LEADENGINE_SECRETS_DIR", str(Path.home() / ".leadengine")))

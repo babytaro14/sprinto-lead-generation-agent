@@ -15,7 +15,7 @@ from . import config
 SEED = config.ROOT / "seed"
 CACHES = ("page", "page_cache", "robots_cache", "api_cache", "feed_item")      # not needed to run the demo
 KEYS = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "SECOND_MODEL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
-        "HUNTER_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "REDIRECT_TO", "SENDER_NAME", "SENDER_TITLE", "CALL_TO_ACTION",
+        "HUNTER_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SENDER_NAME", "SENDER_TITLE", "CALL_TO_ACTION",
         "OPT_OUT_LINE", "SELLER_FACTS", "TIMEZONE", "BOOKING_AGENT", "BOOKING_CALENDAR_ID", "BOOKING_HOURS", "MEETING_MINUTES",
         "BOOKING_MAX_DAYS", "BOOKING_MAX_ROUNDS", "BOOKING_MAX_CHANGES", "MIN_FIT", "USD_INR", "OPERATOR_PIN")
 
@@ -36,7 +36,7 @@ def started(path):
 
 
 def prepare():
-    """Returns True for practice (invented companies, your second inbox), False for the real demo."""
+    """The public link is always the real demo, to the Demo Day inbox. Practice runs on your own computer."""
     if len(config.env("OPERATOR_PIN")) < 6:
         raise SystemExit("OPERATOR_PIN is missing or shorter than 6 characters: a public link needs one.")
     folder = config.SECRETS_DIR
@@ -52,7 +52,6 @@ def prepare():
     if (SEED / "leads.db").exists() and not started(data / "leads.db"):
         shutil.copy(SEED / "leads.db", data / "leads.db")
     os.environ.setdefault("LEADENGINE_REPORTS", str(SEED / "reports"))
-    return config.env("PRACTICE").lower() in ("on", "yes", "1", "true")
 
 
 # ---- on your own computer ----------------------------------------------------------------------------------------

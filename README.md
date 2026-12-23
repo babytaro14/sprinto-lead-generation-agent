@@ -67,7 +67,7 @@ This writes the graded test report to `reports/test-report.md`: over 380 checks 
 
 ### The public link
 
-`demo-day` without `--practice` always writes to the Demo Day inbox, which is fixed in `config.py`. `--practice` writes to `REDIRECT_TO`.
+The public link, and `demo-day` without `--practice`, write only to the Demo Day inbox. It is hard-coded in `config.py` (`DEMO_INBOX`), no setting can change it, and it is checked again right before every email and invite leaves. To practise, run `demo-day --practice` on your computer: it writes to `REDIRECT_TO`.
 
 Anyone with the link can watch `/live` and `/evidence` without signing in. Contacts' addresses are partly hidden there. Sending, editing, pausing and the full dashboard need the operator's PIN (`access.py`). **Pause everything** stops all email and the reading of replies; what arrives meanwhile is answered after Resume.
 
@@ -78,7 +78,7 @@ Hosting on Railway, with the `railway` command installed and signed in:
 3. `python -m leadengine host-settings` asks for a PIN and copies your keys and Gmail sign-in to Railway without showing them.
 4. In `hosting/`: `railway up --no-gitignore`, then `railway domain`.
 
-For practice on the link, set `PRACTICE=on` in Railway; set it to `off` for the real demo. A new upload replaces the companies only until the first email is sent. Run one copy only: stop `demo-day` on your computer while the link is up, or both may answer the same reply.
+A new upload replaces the companies only until the first email is sent. Run one copy only: stop `demo-day` on your computer while the link is up, or both may answer the same reply.
 
 A second model (`SECOND_MODEL`, by default from another maker) labels every reply on its own. The distance between the two labels is the disagreement score on the live page. It never changes an answer.
 

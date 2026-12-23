@@ -173,6 +173,8 @@ class GoogleCalendar:
 
     def insert(self, start, end, summary, description, attendee, event_id=None):
         """With our own event_id, a retry after a timeout cannot create a second event."""
+        if config.LOCKED and attendee != config.DEMO_INBOX:
+            raise Permanent("this demo only invites the Demo Day inbox")
         body = {**({"id": event_id} if event_id else {}),
                 "summary": summary, "description": description,
                 "start": {"dateTime": start.isoformat()}, "end": {"dateTime": end.isoformat()},

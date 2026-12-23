@@ -101,11 +101,47 @@ def test_pause_stops_everything_and_resume_answers_what_waited(public):
 
 
 def test_the_real_demo_has_one_inbox_whatever_the_settings_say(monkeypatch):
+    monkeypatch.setattr(config, "LOCKED", False)
     for k in ("AUTO_REPLY", "ZOHO_SYNC", "FOLLOW_UPS", "ALERT_DRAFTS", "DAILY_SEND_CAP"):
         monkeypatch.setenv(k, "x")
     monkeypatch.setenv("REDIRECT_TO", "somebody@else.org")
     assert cli.demo_day_settings(practice=True) == "somebody@else.org"
     assert cli.demo_day_settings(practice=False) == config.env("REDIRECT_TO") == "info@dayoneconsulting.in"
+    monkeypatch.setenv("REDIRECT_TO", "somebody@else.org")                 # changed later: still the same inbox
+    assert config.env("REDIRECT_TO") == "info@dayoneconsulting.in"
+
+
+def test_locked_nothing_leaves_for_another_address(monkeypatch):
+    from leadengine.booking import calendar as cal
+    from leadengine.outreach import senders
+    monkeypatch.setattr(config, "LOCKED", True)
+    left = []
+    monkeypatch.setattr(senders.GmailSender, "mailbox", lambda s: "me@inbox.example")
+    monkeypatch.setattr(senders.GmailSender, "_api", lambda s, *a, **k: left.append(a) or {"id": "1"})
+    box = senders.GmailSender()
+    for to in ("ana@acme.example", "info@dayoneconsulting.in, ana@acme.example", "info@dayoneconsulting.in.example"):
+        with pytest.raises(senders.SendError):
+            box.send(senders.build_message(None, to, "s", "b"))
+    copied = senders.build_message(None, config.DEMO_INBOX, "s", "b")
+    copied["Bcc"] = "ana@acme.example"
+    with pytest.raises(senders.SendError):
+        box.send(copied)
+    k = cal.GoogleCalendar.__new__(cal.GoogleCalendar)
+    with pytest.raises(cal.Permanent):
+        k.insert(None, None, "s", "d", "ana@acme.example")
+    assert not left
+    box.send(senders.build_message(None, config.DEMO_INBOX, "s", "b"))
+    assert len(left) == 1
+
+
+def test_the_public_link_is_always_the_real_demo(monkeypatch):
+    started = []
+    monkeypatch.setenv("PRACTICE", "on")
+    monkeypatch.setattr(hosting, "prepare", lambda: None)
+    monkeypatch.setattr(cli, "demo_day", lambda practice, port, host: started.append(practice))
+    monkeypatch.setattr("sys.argv", ["leadengine", "host"])
+    cli.main()
+    assert started == [False]
 
 
 # ---- the second reader ----
@@ -187,7 +223,7 @@ def test_settings_travel_through_input_only(root, monkeypatch, capsys):
 
 
 def test_a_restart_keeps_the_demo_and_a_new_upload_replaces_only_an_unused_one(root, monkeypatch):
-    for k in ("EMAIL_PROVIDER", "LEADENGINE_REPORTS", "PRACTICE"):
+    for k in ("EMAIL_PROVIDER", "LEADENGINE_REPORTS"):
         monkeypatch.setenv(k, "")
     monkeypatch.setenv("OPERATOR_PIN", "")
     with pytest.raises(SystemExit):
@@ -196,7 +232,8 @@ def test_a_restart_keeps_the_demo_and_a_new_upload_replaces_only_an_unused_one(r
     monkeypatch.setenv("GMAIL_TOKEN_B64", base64.b64encode(b"{}").decode())
     (root / "seed").mkdir()
     hosting.slim_copy(config.db_path(), root / "seed" / "leads.db")
-    assert hosting.prepare() is False and (root / "home" / "gmail_token.json").read_text() == "{}"
+    hosting.prepare()
+    assert (root / "home" / "gmail_token.json").read_text() == "{}"
     here = root / "data" / "leads.db"
     with db.connect(str(here)) as c:
         c.execute("UPDATE company SET name='Changed'")
@@ -206,5 +243,5 @@ def test_a_restart_keeps_the_demo_and_a_new_upload_replaces_only_an_unused_one(r
     with db.connect(str(here)) as c:
         c.execute("UPDATE company SET name='Changed'")
         c.execute("INSERT INTO send_attempt(key, company_id, provider, real, intended_to, subject, body) VALUES ('k',1,'x',0,'a','b','c')")
-    monkeypatch.setenv("PRACTICE", "on")
-    assert hosting.prepare() is True and name() == "Changed"
+    hosting.prepare()
+    assert name() == "Changed"
