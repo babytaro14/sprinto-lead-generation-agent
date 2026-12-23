@@ -57,4 +57,4 @@
 - **Public link.** `access.py` lets visitors watch and nothing else; `attempts.deliver` is the one place every email passes, so the pause is checked there. `hosting.py` packs the upload and copies settings.
 - **Second reader.** `outreach/second.py` runs after the answers are out. It measures; it never changes a label or an email.
 - **Demo Day.** `demo-day` answers replies without approval, because Session 5 asks for it. What may leave is decided in `outreach/auto.py`; first emails still need you.
-- **Company size.** The deck's band is 50–200 employees. 20–500 is accepted with a note, anything further is dropped, and only when the company states its own size. An unknown size never drops a company.
+- **Company size.** The deck's band is 50–200 employees. 20–500 is accepted with a note, anything further is dropped, and only when the company states its own size. An unknown size never drops a company. The three growth points for size are separate: they go to any company of 10–1,000 people.

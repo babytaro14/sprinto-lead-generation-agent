@@ -12,7 +12,7 @@ RUBRIC = [
      "certification 5 · security roles open 5 · customer security questionnaires or audit preparation described 3, "
      "only when neither job posts nor a certification in progress already count (max 25)"),
     ("growth_momentum", "Growth momentum", 15,
-     "Series A–C named 7 · open roles in the job-board feed: 10+ 5, 5–9 4, 1–4 2 · 20–500 people 3"),
+     "Series A–C named 7 · open roles in the job-board feed: 10+ 5, 5–9 4, 1–4 2 · 10–1,000 people 3"),
     ("certification_gap", "Certification gap", 15,
      "Working toward one 15 · none shown + sells to enterprise 12 · none shown 9 · only via hosting/partner wording 5 "
      "· the company's own certification disqualifies"),
@@ -26,6 +26,7 @@ WEIGHTS = {k: p for k, _, p, _ in RUBRIC}
 LABEL = {k: l for k, l, _, _ in RUBRIC}
 assert sum(WEIGHTS.values()) == 100, "rubric must total 100"
 TARGET_STAGES = {"Series A", "Series B", "Series C"}
+GROWTH_SIZE = (10, 1000)          # earns the growth points; what rules a company out is SIZE_LIMITS
 QUALIFY, REVIEW = 70, 40          # S2 p5: 70+ qualify · 40–69 flag for review · <40 drop before contact discovery
 PHRASES = {
     "compliance_hiring": "hiring for compliance", "jd_compliance": "job posts mention compliance work",
@@ -85,7 +86,7 @@ def score(ev, stage):
     m = ev["company_size"]["min"]
     parts = [("funding_stage", 7 if stage in TARGET_STAGES else 0),
              ("open_roles", 5 if roles >= 10 else 4 if roles >= 5 else 2 if roles >= 1 else 0),
-             ("company_size", 3 if m is not None and 20 <= m <= 500 else 0)]
+             ("company_size", 3 if m is not None and GROWTH_SIZE[0] <= m <= GROWTH_SIZE[1] else 0)]
     bd["growth_momentum"] = {"parts": parts, "known": stage is not None or ev["_open_roles"] is not None or m is not None}
 
     pts, why = _cert_gap(ev)
