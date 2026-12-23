@@ -61,7 +61,7 @@ function draw() {
   p.classList.toggle("off", !!err || !S.auto || S.paused);
   p.lastElementChild.textContent = S.paused ? "Paused" : err ? `Gmail check failed: ${err}` : S.auto ? "Live, updates on its own" : "Automatic replies are off";
   $("#halt").hidden = !S.paused;
-  put("#who", [S.sender && esc(S.sender), S.from && `Sending as ${esc(S.from)}`, S.to && `All emails go to ${esc(S.to)}`, !live && "Practice with invented companies"].filter(Boolean).join(" · "));
+  put("#who", [S.sender && esc(S.sender), S.from && `Sending as ${esc(S.from)}`, S.to && `All emails go to ${esc(S.to)}`, !live && "Practice with invented companies", S.practice && "Practice = invented companies, simulated mail, same agent and models"].filter(Boolean).join(" · "));
   $("#full").hidden = S.operator === false; $("#pause").hidden = !S.operator; $("#pause").textContent = S.paused ? "Resume" : "Pause everything"; $("#unlock").hidden = !S.pin || S.operator;
 
   $("#fit-n").textContent = `${S.fit.length} matched`;
@@ -109,11 +109,16 @@ $("#rev-edit").addEventListener("click", () => asOperator(() => {
 
 /* ---- numbers, conversations and the reading ---- */
 function drawStats() {
-  const k = S.counters, from = S.conversations.filter((c) => c.messages.some((m) => m.who === "them")).length;
+  const L = S.counters, p = S.practice, k = { ...L };
+  if (p) {
+    for (const f of ["sent", "first", "replies", "meetings", "answered"]) k[f] = L[f] + p[f];
+    k.seconds = k.answered ? ((L.seconds || 0) * L.answered + (p.seconds || 0) * p.answered) / k.answered : null;
+  }
+  const from = S.conversations.filter((c) => c.messages.some((m) => m.who === "them")).length, split = (f, plain) => p ? `${L[f]} live, ${p[f]} practice` : plain;
   const secs = k.seconds == null ? "–" : k.seconds < 100 ? `${Math.round(k.seconds)} s` : `${Math.round(k.seconds / 60)} min`;
   const cell = (n, title, sub, i) => `<div><div class="fig"><span class="n0" style="animation-delay:${.2 + i * .07}s">${n}</span></div><div style="margin-top:6px;font-weight:600">${title}</div><div class="dim">${sub}</div></div>`;
-  put("#stats", [[k.sent, "Emails sent", `${many(k.first, "first email")}, ${many(k.sent - k.first, "answer")}`], [k.replies, "Replies received", `from ${many(from, "company", "companies")}`],
-    [k.meetings, "Meetings booked", "with invites sent"], [secs, "Average agent reply time", `across ${many(k.answered, "agent reply", "agent replies")}`]].map((x, i) => cell(...x, i)).join(""));
+  put("#stats", [[k.sent, "Emails sent", split("sent", `${many(k.first, "first email")}, ${many(k.sent - k.first, "answer")}`)], [k.replies, "Replies received", split("replies", `from ${many(from, "company", "companies")}`)],
+    [k.meetings, "Meetings booked", split("meetings", "with invites sent")], [secs, "Average agent reply time", split("answered", `across ${many(k.answered, "agent reply", "agent replies")}`)]].map((x, i) => cell(...x, i)).join(""));
 }
 const last = (c) => c && [...c.messages].reverse().find((m) => m.who === "them");
 function working(c) {                          // a reply is in and the agent has not answered or stepped back yet
@@ -128,14 +133,14 @@ function drawTalks() {
   const C = S.conversations;
   if (seen !== null && ((C[0]?.last_in || "") > seen || chosen)) seen = null;
   if (seen !== null && C.some((c) => c.id === open)) { /* the email just sent */ }
-  else if (!chosen || !C.some((c) => c.id === open)) { const now = C[0]?.id ?? null; if (now !== open) { open = now; turn += 1; } }
+  else if (!chosen || !C.some((c) => c.id === open)) { const top = C[0], recent = top && !top.practice && (last(top) || Date.now() - new Date(top.last) < 1800000), now = (recent ? top : C.find((c) => c.practice) || top)?.id ?? null; if (now !== open) { open = now; turn += 1; } }
   put("#talk-list", C.map((c) => {
     const right = working(c) ? `<span class="tag wait">Reading</span>` : last(c) ? tag(c.label) : `<span class="tag wait">Waiting</span>`;
-    return `<button type="button" class="talk${c.id === open ? " on" : ""}" data-key="t${c.id}" data-id="${c.id}" aria-pressed="${c.id === open}"><span><span style="display:block;font-weight:600;line-height:1.4">${esc(c.name)}</span><span style="display:block;color:#62625f;font-size:13px">${esc(c.person ? c.person + " · " : "")}${many(c.messages.length, "email")}${c.waiting ? " · needs you" : ""}</span></span>${right}</button>`;
+    return `<button type="button" class="talk${c.id === open ? " on" : ""}" data-key="t${c.id}" data-id="${c.id}" aria-pressed="${c.id === open}"><span><span style="display:block;font-weight:600;line-height:1.4">${esc(c.name)}</span><span style="display:block;color:#62625f;font-size:13px">${c.practice ? "Practice · " : ""}${esc(c.person ? c.person + " · " : "")}${many(c.messages.length, "email")}${c.waiting ? " · needs you" : ""}</span></span>${right}</button>`;
   }).join("") || `<p class="dim" style="padding:4px 12px">No email has been sent yet.</p>`);
 
   const c = C.find((x) => x.id === open), m = last(c), k = `k${turn % 2}`;
-  $("#h4b").textContent = c ? c.name : "Conversation";
+  $("#h4b").textContent = c ? c.name + (c.practice ? " (practice)" : "") : "Conversation";
   const box = $("#chain"), low = box.scrollHeight - box.scrollTop - box.clientHeight < 60, was = drawTalks.was;
   const fresh = put("#chain", c ? c.messages.map((x) => `<div class="msg ${x.who === "them" ? "prospect" : "agent"} ${k}"><div style="display:flex;justify-content:space-between;gap:20px;margin-bottom:3px;color:#62625f;font-size:13px"><span>${x.who === "them" ? "Prospect to agent" : "Agent to prospect"}${x.seconds != null ? `, answered in ${Math.round(x.seconds)} s` : ""}</span><span>${time(x.at)}</span></div>${x.html ? `<div class="rich">${x.html}</div>` : `<div class="words">${x === m ? marked(x.text, x.reading.words) : esc(x.text)}</div>`}</div>`).join("")
     + (working(c) ? `<div class="typing"><i></i><i></i><i></i><span>Agent is reading the reply</span></div>` : "") : `<p class="dim">The full email chain appears here.</p>`);
@@ -157,12 +162,12 @@ $("#rev-note").addEventListener("click", (e) => { const b = e.target.closest("[d
 
 function drawLog() {
   const top = S.log[0]?.at || "", was = newest; newest = top;
-  put("#log", S.log.map((l) => `<li class="${was !== null && l.at > was ? "new" : ""}"><span style="color:#62625f">${time(l.at)}</span><span>${esc(l.text).replace(/^Deliberately did not reply/, `<strong style="font-weight:600">$&</strong>`)}</span></li>`).join("") || `<li style="display:block"><span class="dim">Nothing yet.</span></li>`);
+  put("#log", S.log.map((l) => `<li class="${was !== null && !l.practice && l.at > was ? "new" : ""}"><span style="color:#62625f">${time(l.at)}</span><span>${l.practice ? `<span class="dim">Practice: </span>` : ""}${esc(l.text).replace(/^Deliberately did not reply/, `<strong style="font-weight:600">$&</strong>`)}</span></li>`).join("") || `<li style="display:block"><span class="dim">Nothing yet.</span></li>`);
 }
 function drawMeetings() {
   const person = (id) => (S.conversations.find((c) => c.id === id) || {}).person || "";
   put("#meets", S.meetings.length ? `<table class="t"><thead><tr><th scope="col" style="width:41%">Company</th><th scope="col" style="width:37%">Time (IST)</th><th scope="col" style="width:22%">Invite</th></tr></thead><tbody>${S.meetings.map((m) =>
-    `<tr><th scope="row"><span style="display:block;font-weight:600">${esc(m.name)}</span><span style="color:#62625f">${esc(person(m.id))}</span></th><td>${m.time ? esc(m.time.replace(/ IST$/, "")) : m.offered.length ? "Times offered" : esc(cap(m.note || m.status || "").replace(/_/g, " "))}</td><td>${m.time ? `<span class="tag yes">Sent</span>` : `<span class="tag wait">Not yet</span>`}</td></tr>`).join("")}</tbody></table>` : `<p class="dim">None booked yet.</p>`);
+    `<tr><th scope="row"><span style="display:block;font-weight:600">${esc(m.name)}</span><span style="color:#62625f">${m.practice ? "Practice · " : ""}${esc(person(m.id))}</span></th><td>${m.time ? esc(m.time.replace(/ IST$/, "")) : m.offered.length ? "Times offered" : esc(cap(m.note || m.status || "").replace(/_/g, " "))}</td><td>${m.time ? `<span class="tag yes">Sent</span>` : `<span class="tag wait">Not yet</span>`}</td></tr>`).join("")}</tbody></table>` : `<p class="dim">None booked yet.</p>`);
 }
 
 /* ---- how far a second model's reading is from the agent's ---- */
@@ -182,7 +187,7 @@ function drawScore() {
   $("#score-note").textContent = `How far a second model's reading of each reply differs from the agent's label. ${late ? `${many(late, "reply", "replies")} not read by it yet. ` : ""}${!n ? "Points appear as replies arrive." : !over.length ? "No replies to review." : over.length === 1 ? `Reply ${over[0]} is the one to review.` : `Replies ${over.join(", ").replace(/, (\d+)$/, " and $1")} are the ones to review.`}`;
   const r = P[point - 1];
   put("#card", r ? `<div class="card" tabindex="-1" role="dialog" aria-label="Compare the two readings" style="${r.score > REVIEW ? `top:calc(${100 - r.score * 100}% + 20px)` : `bottom:calc(${r.score * 100}% + 20px)`};left:min(calc(100% - 294px),max(-30px,calc(${x(point - 1)}% - 150px)))">
-    <div class="pair"><strong style="font-weight:600">Reply ${point}, ${esc(r.company)}</strong><button type="button" class="x" data-close aria-label="Close comparison"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg></button></div>
+    <div class="pair"><strong style="font-weight:600">Reply ${point}, ${esc(r.company)}${r.practice ? " (practice)" : ""}</strong><button type="button" class="x" data-close aria-label="Close comparison"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg></button></div>
     <p style="overflow-wrap:anywhere">"${esc(r.text.length > 220 ? r.text.slice(0, 220).trimEnd() + "…" : r.text)}"</p><div class="pair"><span>Agent</span>${tag(r.agent)}</div><div class="pair"><span>Second model</span>${tag(r.second)}</div><div class="pair"><span>Score</span><strong style="font-weight:600">${r.score.toFixed(2)}</strong></div>
     <p class="dim">${esc(r.why || (r.agent === r.second ? "Same label from both" : "Different labels, worth a human check"))}</p><div><button type="button" class="src" data-talk="${r.id}">View conversation</button></div></div>` : "");
 }

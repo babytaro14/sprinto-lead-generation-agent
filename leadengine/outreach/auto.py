@@ -58,8 +58,12 @@ def core(body):
         paras = paras[1:]
     elif paras:
         paras[0] = re.sub(r"^(?:hi|hello|dear)\b[^\n]{0,40}\n", "", paras[0], flags=re.I)
-    if paras and re.match(r"(?:best|thanks|regards|kind regards|best regards|cheers|sincerely)\b[ ,]*(?:\n|$)", paras[-1], re.I):
-        paras = paras[:-1]
+    name = re.escape(config.env("SENDER_NAME", "Growth Lead"))                # letter() signs: a name left here would show twice
+    while paras:
+        paras[-1] = re.sub(rf"(?:^|\n)[ \-]*{name}[ .,]*$", "", paras[-1], flags=re.I).rstrip()
+        if paras[-1] and not re.match(r"(?:best|thanks|regards|kind regards|best regards|cheers|sincerely)\b[ ,]*(?:\n|$)", paras[-1], re.I):
+            break
+        paras.pop()
     return "\n\n".join(paras)
 
 

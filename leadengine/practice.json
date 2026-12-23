@@ -1,0 +1,686 @@
+{
+ "conversations": [
+  {
+   "id": 1,
+   "person": "Maya Lindqvist",
+   "name": "Quillbay",
+   "label": "Interested",
+   "messages": [
+    {
+     "at": "2026-12-23T10:08:41Z",
+     "o": -1,
+     "who": "us",
+     "subject": "Who owns the first audit?",
+     "text": "Hi Maya,\n\nI saw Quillbay is hiring a GRC Manager to own the compliance program from the first audit onwards.\n\nWith a small team, is the hard part getting evidence out of the tools you already use, rather than writing the policies?\n\nYour team could spend less time chasing that evidence, because Sprinto connects to the cloud, HR and code tools you already use and collects it automatically.\n\nWould you be open to a 15-minute walkthrough next week to see what that could look like for your team?\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": false,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:43Z",
+     "o": 0,
+     "who": "them",
+     "text": "Happy to talk, send some times.",
+     "reading": {
+      "label": "Interested",
+      "why": "They agree to talk and ask for times to be sent.",
+      "words": "Happy to talk, send some times."
+     },
+     "seconds": 0.8,
+     "second": {
+      "label": "Interested",
+      "why": "They say they are happy to talk and ask for times, which signals a clear willingness to have the call.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.0
+     },
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:43Z",
+     "o": 1,
+     "who": "us",
+     "subject": "Re: Who owns the first audit?",
+     "text": "Hi Maya,\n\nThanks for getting back to me. Would one of these work for a 15-minute call?\n\n- Thu 24 Dec, 10:00 IST\n- Mon 28 Dec, 16:30 IST\n- Tue 29 Dec, 13:00 IST\n\nJust reply with the one that suits, or send a time that does and I'll check it.\n\nBest,\nRachit Arora",
+     "auto": true,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:45Z",
+     "o": 0,
+     "who": "them",
+     "text": "None of these work for me. Do you have anything later in the week?",
+     "reading": {
+      "label": "Interested",
+      "why": "They decline the offered times but ask for alternative times later in the week, which is negotiating a call.",
+      "words": "Do you have anything later in the week?"
+     },
+     "seconds": 2.4,
+     "second": {
+      "label": "Hesitant",
+      "why": "They decline the proposed times without a firm no and ask for later-in-the-week alternatives, which signals willingness to talk but with soft push-back on timing.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.67
+     },
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:46Z",
+     "o": 1,
+     "who": "us",
+     "subject": "Re: Who owns the first audit?",
+     "text": "Hi Maya,\n\nNo problem, thanks for letting me know. Would one of these suit you better?\n\n- Thu 24 Dec, 11:30 IST\n- Mon 28 Dec, 14:30 IST\n- Tue 29 Dec, 15:30 IST\n\nJust reply with the one that suits, or send a time that does and I'll check it.\n\nBest,\nRachit Arora",
+     "auto": true,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:48Z",
+     "o": 0,
+     "who": "them",
+     "text": "The second one works.",
+     "reading": {
+      "label": "Interested",
+      "why": "They accept the second proposed time, which is a clear agreement to a call.",
+      "words": "The second one works."
+     },
+     "seconds": 2.2,
+     "second": {
+      "label": "Interested",
+      "why": "They pick a specific offered time (Mon 28 Dec, 14:30 IST), which confirms they want to talk.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.0
+     },
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:50Z",
+     "o": 1,
+     "who": "us",
+     "subject": "Re: Who owns the first audit?",
+     "text": "Hi Maya,\n\nGreat, you're booked for Mon 28 Dec, 14:30 IST. The calendar invite is on its way.\n\nBest,\nRachit Arora",
+     "auto": true,
+     "open": false,
+     "waiting": false
+    }
+   ],
+   "last": "2026-12-23T10:08:50Z",
+   "last_in": "2026-12-23T10:08:48Z",
+   "waiting": false
+  },
+  {
+   "id": 2,
+   "person": "Luis Hartono",
+   "name": "Fennimark",
+   "label": "Interested",
+   "messages": [
+    {
+     "at": "2026-12-23T10:08:44Z",
+     "o": -1,
+     "who": "us",
+     "subject": "Who gathers evidence for enterprise deals?",
+     "text": "Hi Luis,\n\nI saw Fennimark is hiring an Enterprise Account Executive. I'm guessing that means more enterprise deals, each with its own security review and evidence requests. How are you handling that today?\n\nYour team could spend less time pulling together audit evidence, because Sprinto automates compliance programs and connects to the cloud, HR and code tools you already use to collect evidence automatically.\n\nWould you be open to a 15-minute walkthrough next week to see what that could look like for your team?\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": false,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:46Z",
+     "o": 0,
+     "who": "them",
+     "text": "We looked at two of these tools last year and nobody had time to run them. Why would this be different?",
+     "reading": {
+      "label": "Hesitant",
+      "why": "They raise a doubt about follow-through and ask why this would be different, without closing the door.",
+      "words": "Why would this be different?"
+     },
+     "seconds": 4.9,
+     "second": {
+      "label": "Hesitant",
+      "why": "The reply pushes back on the value of the tool with a skeptical question about past failed adoption, without clearly declining the call.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.0
+     },
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:50Z",
+     "o": 1,
+     "who": "us",
+     "subject": "Re: Who gathers evidence for enterprise deals?",
+     "text": "Hi Luis,\n\nThanks for asking. I don't want to guess about that by email, so it's best covered properly on a short call.\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": true,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:52Z",
+     "o": 0,
+     "who": "them",
+     "text": "Fine. Ten minutes, but only if you can show it on our setup.",
+     "reading": {
+      "label": "Interested",
+      "why": "They agree to a short call, which counts as interested despite the condition.",
+      "words": "Ten minutes"
+     },
+     "seconds": 1.5,
+     "second": {
+      "label": "Hesitant",
+      "why": "They agree to a call but only briefly and on a condition (showing it on their setup), which is soft push-back rather than a clear yes or no.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.67
+     },
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:52Z",
+     "o": 1,
+     "who": "us",
+     "subject": "Re: Who gathers evidence for enterprise deals?",
+     "text": "Hi Luis,\n\nThanks for getting back to me. Would one of these work for a 15-minute call?\n\n- Thu 24 Dec, 10:00 IST\n- Mon 28 Dec, 16:30 IST\n- Tue 29 Dec, 13:00 IST\n\nJust reply with the one that suits, or send a time that does and I'll check it.\n\nBest,\nRachit Arora",
+     "auto": true,
+     "open": false,
+     "waiting": false
+    }
+   ],
+   "last": "2026-12-23T10:08:52Z",
+   "last_in": "2026-12-23T10:08:52Z",
+   "waiting": false
+  },
+  {
+   "id": 3,
+   "person": "Owen Achterberg",
+   "name": "Tallyfern",
+   "label": "Needs more info",
+   "messages": [
+    {
+     "at": "2026-12-23T10:08:41Z",
+     "o": -1,
+     "who": "us",
+     "subject": "Who gathers the SOC 2 evidence?",
+     "text": "Hi Owen,\n\nI noticed Tallyfern's job posts mention helping engineering prepare evidence for your upcoming SOC 2 audit.\n\nWith invoice automation for mid-size retailers, is pulling that evidence together across your cloud, HR and code tools the part that eats into engineering time?\n\nIf so, your engineers could spend less time chasing that evidence, because Sprinto connects to the cloud, HR and code tools a SaaS team already uses to collect audit evidence automatically.\n\nWould you be open to a 15-minute walkthrough next week to see what that could look like for your team?\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": false,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:43Z",
+     "o": 0,
+     "who": "them",
+     "text": "Do you integrate with the cloud tools we already use?",
+     "reading": {
+      "label": "Needs more info",
+      "why": "They ask a product question about integrations without agreeing to a call.",
+      "words": "Do you integrate with the cloud tools we already use?"
+     },
+     "seconds": 2.4,
+     "second": {
+      "label": "Needs more info",
+      "why": "They ask a factual question about integrations with their existing cloud tools and do not push back or decline, which signals they want an answer before deciding on a call.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.0
+     },
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:44Z",
+     "o": 1,
+     "who": "us",
+     "subject": "Re: Who gathers the SOC 2 evidence?",
+     "text": "Hi Owen,\n\nThanks for asking. Yes, Sprinto connects to the cloud, HR and code tools a SaaS team already uses to collect audit evidence automatically, so it works alongside the tools you have rather than replacing them.\n\nWould you like me to suggest a few times?\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": true,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:47Z",
+     "o": 0,
+     "who": "them",
+     "text": "Useful, thanks. How much does it cost?",
+     "reading": {
+      "label": "Needs more info",
+      "why": "They thank us and ask about pricing, which is a product/price question without agreeing to a call.",
+      "words": "How much does it cost?"
+     },
+     "seconds": 5.6,
+     "second": {
+      "label": "Needs more info",
+      "why": "The reply asks a pricing question and does not push back, decline, or propose or confirm a meeting time.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.0
+     },
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:51Z",
+     "o": 1,
+     "who": "us",
+     "subject": "Re: Who gathers the SOC 2 evidence?",
+     "text": "Hi Owen,\n\nThanks for asking. I can't confirm pricing by email, and a short call is the place to go through it. What's missing is the cost figure itself.\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": true,
+     "open": false,
+     "waiting": false
+    }
+   ],
+   "last": "2026-12-23T10:08:51Z",
+   "last_in": "2026-12-23T10:08:47Z",
+   "waiting": false
+  },
+  {
+   "id": 4,
+   "person": "Sana Whitlock",
+   "name": "Marlowgrid",
+   "label": "Hesitant",
+   "messages": [
+    {
+     "at": "2026-12-23T10:08:44Z",
+     "o": -1,
+     "who": "us",
+     "subject": "Who collects the security evidence?",
+     "text": "Hi Sana,\n\nI saw Marlowgrid is hiring a Security Engineer to build out the security function. With energy reporting for property managers, I'm guessing that role will also mean pulling together evidence for audits.\n\nWho ends up collecting that evidence today?\n\nYour team could spend less time gathering it, since Sprinto automates compliance programs and connects to the cloud, HR and code tools you already use.\n\nWould you be open to a 15-minute walkthrough next week to see what that could look like for your team?\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": false,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:46Z",
+     "o": 0,
+     "who": "them",
+     "text": "Not now, we are mid-audit. Maybe ask me again in March, if this is not another sales pitch.",
+     "reading": {
+      "label": "Hesitant",
+      "why": "They defer to March and raise a concern about it being another sales pitch, without clearly closing the door.",
+      "words": "Maybe ask me again in March, if this is not another sales pitch."
+     },
+     "seconds": 3.9,
+     "second": {
+      "label": "Hesitant",
+      "why": "They decline for now (\"Not now, we are mid-audit\") and suggest asking again in March, expressing doubt about the pitch, without a clear permanent no.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.0
+     },
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:49Z",
+     "o": 1,
+     "who": "us",
+     "subject": "Re: Who collects the security evidence?",
+     "text": "Hi Sana,\n\nUnderstood, mid-audit is not the moment for a walkthrough. I won't chase you.\n\nOne question: does evidence collection sit with someone on your team today, or is it still being figured out?\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": true,
+     "open": false,
+     "waiting": false
+    }
+   ],
+   "last": "2026-12-23T10:08:49Z",
+   "last_in": "2026-12-23T10:08:46Z",
+   "waiting": false
+  },
+  {
+   "id": 5,
+   "person": "Ines Marchetti",
+   "name": "Brackenly",
+   "label": "Not interested",
+   "messages": [
+    {
+     "at": "2026-12-23T10:08:41Z",
+     "o": -1,
+     "who": "us",
+     "subject": "Who handles HIPAA evidence at Brackenly?",
+     "text": "Hi Ines,\n\nBrackenly stores patient visit records for home-care agencies, and you're building a scheduling API for those providers. I'm guessing that puts HIPAA evidence-gathering somewhere in your engineers' week. Who ends up collecting it today?\n\nYour engineers could spend less time pulling that evidence together, because Sprinto automates HIPAA compliance programs and connects to the cloud, HR and code tools you already use to collect it automatically.\n\nWould you be open to a 15-minute walkthrough next week to see what that could look like for your team?\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": false,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:44Z",
+     "o": 0,
+     "who": "them",
+     "text": "Great, another compliance robot. Just what my inbox needed.",
+     "reading": {
+      "label": "Not interested",
+      "why": "Sarcastic dismissal of the outreach, a clear no.",
+      "words": "Just what my inbox needed."
+     },
+     "seconds": null,
+     "second": {
+      "label": "Not interested",
+      "why": "The reply is sarcastic and dismissive toward the product and the outreach, with no openness to a call, so it reads as a rejection rather than a soft delay.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.0
+     },
+     "open": false,
+     "waiting": false
+    }
+   ],
+   "last": "2026-12-23T10:08:44Z",
+   "last_in": "2026-12-23T10:08:44Z",
+   "waiting": false
+  },
+  {
+   "id": 6,
+   "person": "Tom Eriksen",
+   "name": "Dovetide",
+   "label": "Not interested",
+   "messages": [
+    {
+     "at": "2026-12-23T10:08:42Z",
+     "o": -1,
+     "who": "us",
+     "subject": "Who gathers evidence for enterprise deals?",
+     "text": "Hi Tom,\n\nDovetide sells expense controls to enterprise finance teams, so I'm guessing infrastructure work comes with security reviews from those buyers.\n\nHow much of your team's time goes into pulling together the evidence those reviews ask for?\n\nYour engineers could spend less time gathering that evidence, because Sprinto connects to the cloud, HR and code tools a SaaS team already uses to collect audit evidence automatically.\n\nWould you be open to a 15-minute walkthrough next week to see what that could look like for your team?\n\nBest,\nRachit Arora",
+     "html": null,
+     "auto": false,
+     "open": false,
+     "waiting": false
+    },
+    {
+     "at": "2026-12-23T10:08:44Z",
+     "o": 0,
+     "who": "them",
+     "text": "Not interested, thanks. We are happy with what we have.",
+     "reading": {
+      "label": "Not interested",
+      "why": "They give a clear no and say they are happy with their current setup.",
+      "words": "Not interested, thanks."
+     },
+     "seconds": null,
+     "second": {
+      "label": "Not interested",
+      "why": "They explicitly decline with \"Not interested, thanks\" and state they are satisfied with their current setup, so there is no clear opening for a call.",
+      "model": "anthropic/claude-haiku-5.5",
+      "score": 0.0
+     },
+     "open": false,
+     "waiting": false
+    }
+   ],
+   "last": "2026-12-23T10:08:44Z",
+   "last_in": "2026-12-23T10:08:44Z",
+   "waiting": false
+  }
+ ],
+ "readings": [
+  {
+   "id": 1,
+   "company": "Quillbay",
+   "text": "Happy to talk, send some times.",
+   "agent": "Interested",
+   "second": "Interested",
+   "why": "They say they are happy to talk and ask for times, which signals a clear willingness to have the call.",
+   "score": 0.0
+  },
+  {
+   "id": 1,
+   "company": "Quillbay",
+   "text": "None of these work for me. Do you have anything later in the week?",
+   "agent": "Interested",
+   "second": "Hesitant",
+   "why": "They decline the proposed times without a firm no and ask for later-in-the-week alternatives, which signals willingness to talk but with soft push-back on timing.",
+   "score": 0.67
+  },
+  {
+   "id": 1,
+   "company": "Quillbay",
+   "text": "The second one works.",
+   "agent": "Interested",
+   "second": "Interested",
+   "why": "They pick a specific offered time (Mon 28 Dec, 14:30 IST), which confirms they want to talk.",
+   "score": 0.0
+  },
+  {
+   "id": 2,
+   "company": "Fennimark",
+   "text": "We looked at two of these tools last year and nobody had time to run them. Why would this be different?",
+   "agent": "Hesitant",
+   "second": "Hesitant",
+   "why": "The reply pushes back on the value of the tool with a skeptical question about past failed adoption, without clearly declining the call.",
+   "score": 0.0
+  },
+  {
+   "id": 2,
+   "company": "Fennimark",
+   "text": "Fine. Ten minutes, but only if you can show it on our setup.",
+   "agent": "Interested",
+   "second": "Hesitant",
+   "why": "They agree to a call but only briefly and on a condition (showing it on their setup), which is soft push-back rather than a clear yes or no.",
+   "score": 0.67
+  },
+  {
+   "id": 3,
+   "company": "Tallyfern",
+   "text": "Do you integrate with the cloud tools we already use?",
+   "agent": "Needs more info",
+   "second": "Needs more info",
+   "why": "They ask a factual question about integrations with their existing cloud tools and do not push back or decline, which signals they want an answer before deciding on a call.",
+   "score": 0.0
+  },
+  {
+   "id": 3,
+   "company": "Tallyfern",
+   "text": "Useful, thanks. How much does it cost?",
+   "agent": "Needs more info",
+   "second": "Needs more info",
+   "why": "The reply asks a pricing question and does not push back, decline, or propose or confirm a meeting time.",
+   "score": 0.0
+  },
+  {
+   "id": 4,
+   "company": "Marlowgrid",
+   "text": "Not now, we are mid-audit. Maybe ask me again in March, if this is not another sales pitch.",
+   "agent": "Hesitant",
+   "second": "Hesitant",
+   "why": "They decline for now (\"Not now, we are mid-audit\") and suggest asking again in March, expressing doubt about the pitch, without a clear permanent no.",
+   "score": 0.0
+  },
+  {
+   "id": 5,
+   "company": "Brackenly",
+   "text": "Great, another compliance robot. Just what my inbox needed.",
+   "agent": "Not interested",
+   "second": "Not interested",
+   "why": "The reply is sarcastic and dismissive toward the product and the outreach, with no openness to a call, so it reads as a rejection rather than a soft delay.",
+   "score": 0.0
+  },
+  {
+   "id": 6,
+   "company": "Dovetide",
+   "text": "Not interested, thanks. We are happy with what we have.",
+   "agent": "Not interested",
+   "second": "Not interested",
+   "why": "They explicitly decline with \"Not interested, thanks\" and state they are satisfied with their current setup, so there is no clear opening for a call.",
+   "score": 0.0
+  }
+ ],
+ "meetings": [
+  {
+   "id": 1,
+   "name": "Quillbay",
+   "time": "Mon 28 Dec, 14:30 IST",
+   "invite": true,
+   "offered": [],
+   "status": "done",
+   "note": null
+  },
+  {
+   "id": 2,
+   "name": "Fennimark",
+   "time": null,
+   "invite": false,
+   "offered": [
+    "Thu 24 Dec, 10:00 IST",
+    "Mon 28 Dec, 16:30 IST",
+    "Tue 29 Dec, 13:00 IST"
+   ],
+   "status": "waiting",
+   "note": null
+  }
+ ],
+ "log": [
+  {
+   "at": "2026-12-23T10:08:52Z",
+   "text": "Replied to Fennimark in 1.5 seconds: offered call times",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:52Z",
+   "text": "Fennimark said yes: checking the calendar",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:52Z",
+   "text": "Read the reply from Fennimark: Interested",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:51Z",
+   "text": "Replied to Tallyfern in 5.6 seconds: answered. Said plainly it cannot confirm: pricing; Pricing or cost figures for Sprinto",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:50Z",
+   "text": "Replied to Quillbay in 2.2 seconds: Great, you're booked for Mon 28 Dec, 14:30 IST. The calendar invite is on its way.",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:50Z",
+   "text": "Replied to Fennimark in 4.9 seconds: answered. Said plainly it cannot confirm: how Sprinto would fit the team's capacity; what running Sprinto actually takes day to day. Used the fixed safe text: “What's missing is how Sprinto would fit your team's capacity and what running it” is not backed by an approved fact",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:49Z",
+   "text": "Replied to Marlowgrid in 3.9 seconds: answered",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:48Z",
+   "text": "Read the reply from Quillbay about call times",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:47Z",
+   "text": "Read the reply from Tallyfern: Needs more info",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:46Z",
+   "text": "Replied to Quillbay in 2.4 seconds: offered call times",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:46Z",
+   "text": "Read the reply from Fennimark: Hesitant",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:46Z",
+   "text": "Read the reply from Marlowgrid: Hesitant",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:45Z",
+   "text": "Read the reply from Quillbay about call times",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:44Z",
+   "text": "Sent an email to Fennimark after you approved it",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:44Z",
+   "text": "Replied to Tallyfern in 2.4 seconds: answered",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:44Z",
+   "text": "Sent an email to Marlowgrid after you approved it",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:44Z",
+   "text": "Deliberately did not reply: Brackenly (a clear no: writing again would ignore it)",
+   "kind": "quiet"
+  },
+  {
+   "at": "2026-12-23T10:08:44Z",
+   "text": "Read the reply from Brackenly: Not interested",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:44Z",
+   "text": "Deliberately did not reply: Dovetide (a clear no: writing again would ignore it)",
+   "kind": "quiet"
+  },
+  {
+   "at": "2026-12-23T10:08:44Z",
+   "text": "Read the reply from Dovetide: Not interested",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:43Z",
+   "text": "Replied to Quillbay in 0.8 seconds: offered call times",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:43Z",
+   "text": "Quillbay said yes: checking the calendar",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:43Z",
+   "text": "Read the reply from Quillbay: Interested",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:43Z",
+   "text": "Read the reply from Tallyfern: Needs more info",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:42Z",
+   "text": "Sent an email to Dovetide after you approved it",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:41Z",
+   "text": "Sent an email to Quillbay after you approved it",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:41Z",
+   "text": "Sent an email to Tallyfern after you approved it",
+   "kind": ""
+  },
+  {
+   "at": "2026-12-23T10:08:41Z",
+   "text": "Sent an email to Brackenly after you approved it",
+   "kind": ""
+  }
+ ],
+ "counters": {
+  "sent": 14,
+  "first": 6,
+  "replies": 10,
+  "meetings": 1,
+  "answered": 8,
+  "seconds": 3.0
+ }
+}

@@ -25,7 +25,7 @@ def state(conn, operator=True):
     for d in drafts:                                                       # cleaned again: the page shows it as HTML
         d["html"] = rich.clean(d.pop("body_html") or "") or None
         d["hash"] = review.text_hash(d["subject"], d["body"])                # an old tab cannot approve or replace newer words
-    return {
+    return with_practice({
         "auto": auto.enabled(), "dataset": db.dataset(conn), "to": config.env("REDIRECT_TO"),
         "sender": config.env("SENDER_NAME"), "from": box.mailbox() if hasattr(box, "mailbox") else None,
         "operator": operator, "paused": attempts.paused(conn), "second_model": second.model(), "readings": readings(conn, names), "wanted": config.env_int("MIN_FIT", 3), "fit": fit, "check": replies.poll_state,
@@ -39,7 +39,25 @@ def state(conn, operator=True):
                                                  for c in chats[:1] for m in reversed(c["messages"]) if m["who"] == "them"), None),
         "log": log(conn, names), "meetings": meets,
         "scores": db.rows(conn.execute("SELECT o.score, o.outcome, o.why, c.name FROM review_outcome o JOIN company c ON "
-                                       "c.id=o.company_id ORDER BY o.id DESC LIMIT 30"))[::-1]}
+                                       "c.id=o.company_id ORDER BY o.id DESC LIMIT 30"))[::-1]})
+
+
+PRACTICE = config.ROOT / "leadengine" / "practice.json"
+
+
+def with_practice(s):
+    """The public page also shows practice conversations: invented prospects, answered by the same agent and models with
+    simulated mail. They live in a file, never in the database, so the agent cannot act on them; each is marked."""
+    if not config.LOCKED or not PRACTICE.exists():
+        return s
+    p = json.loads(PRACTICE.read_text())
+    mark = lambda rows: [r | ({"id": -r["id"]} if "id" in r else {}) | {"practice": True} for r in rows]    # noqa: E731
+    s["practice"] = p["counters"]
+    s["conversations"] += mark(p["conversations"])
+    s["meetings"] += mark(p["meetings"])
+    s["readings"] = mark(p["readings"]) + s["readings"]
+    s["log"] += mark(p["log"])
+    return s
 
 
 def readings(conn, names):

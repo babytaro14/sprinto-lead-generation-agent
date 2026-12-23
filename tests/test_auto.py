@@ -232,3 +232,10 @@ def test_a_doubt_is_not_answered_as_if_it_were_a_question(live, monkeypatch):
     assert len(out) == 1 and auto.DOUBT not in body(out[0]) and "No pressure" in body(out[0])
     r, out = say(live, "Brackenly", "I doubt it. What does it cost?", hesitant=True)
     assert len(out) == 1 and "pricing" in body(out[0]) and auto.DOUBT not in body(out[0])
+
+
+@pytest.mark.parametrize("end", ["Rachit Arora", "Best,\nRachit Arora", "Best,\n\nRachit Arora", "Rachit Arora\n\nBest,\nRachit Arora", ""])
+def test_the_name_is_signed_once(monkeypatch, end):
+    monkeypatch.setenv("SENDER_NAME", "Rachit Arora")
+    out = auto.letter({"name": "Luis Hartono"}, auto.core(f"Hi Luis,\n\nFair question.\n\nIt connects to your tools.\n\n{end}"))
+    assert out == "Hi Luis,\n\nFair question.\n\nIt connects to your tools.\n\nBest,\nRachit Arora"

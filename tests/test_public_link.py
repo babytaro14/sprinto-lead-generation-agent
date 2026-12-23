@@ -276,3 +276,24 @@ def test_formatting_reaches_the_page_clean_and_only_the_operator_can_save_it(liv
     assert o.post(f"/api/drafts/{d['id']}/save", json=old).status_code == 200
     assert o.post(f"/api/drafts/{d['id']}/approve", json=old).status_code == 409                  # an old tab
     assert now["body"] == d["body"] and "<b>" in now["html"] and "onclick" not in now["html"] and "script" not in now["html"]
+
+
+def test_practice_is_marked_and_only_on_the_public_page(tmp_path, monkeypatch):
+    from leadengine import live
+    f = tmp_path / "practice.json"
+    f.write_text(json.dumps({"counters": {"sent": 1}, "conversations": [{"id": 1}], "meetings": [], "readings": [{"id": 1}], "log": [{"text": "x"}]}))
+    monkeypatch.setattr(live, "PRACTICE", f)
+    fresh = lambda: {"counters": {"sent": 2}, "conversations": [{"id": 1}], "meetings": [], "readings": [], "log": []}  # noqa: E731
+    monkeypatch.setattr(live.config, "LOCKED", False)
+    assert live.with_practice(fresh()) == fresh()
+    monkeypatch.setattr(live.config, "LOCKED", True)
+    s = live.with_practice(fresh())
+    assert s["counters"] == {"sent": 2} and s["conversations"] == [{"id": 1}, {"id": -1, "practice": True}]    # live numbers stay live
+    assert s["readings"][0]["practice"] and s["log"][0]["practice"]
+
+
+def test_practice_file_holds_only_invented_people():
+    from leadengine import live, rehearsal
+    names = {lead[1] for lead in rehearsal.LEADS}
+    p = json.loads(live.PRACTICE.read_text())
+    assert {c["name"] for c in p["conversations"]} <= names and {m["name"] for m in p["meetings"]} <= names

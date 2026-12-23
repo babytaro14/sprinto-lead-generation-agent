@@ -1,11 +1,12 @@
+@font-face { font-family: "Instrument Sans"; font-weight: 400 700; font-display: swap; src: url(/static/instrument-sans.woff2) format("woff2"); }
 /* The Demo Day screen of Session 5, page 35: same order, numbers and colours, with more room. The page scrolls. */
-:root { --bg: #f3ecdd; --card: #fff; --line: #e6dcc8; --ink: #15130f; --soft: #655d50; --gold: #b0873b; --gold-text: #7b5a1d; --tile: #f3ecdd; color-scheme: light; }
+:root { --bg: #f7f7f6; --card: #fff; --line: #e8e8e5; --ink: #171717; --soft: #62625f; --gold: #b0873b; --gold-text: #7b5a1d; --tile: #f7f7f6; color-scheme: light; }
 * { box-sizing: border-box; }
 html { background: var(--bg); color: var(--ink); scroll-behavior: smooth; }
-body { margin: 0; font: 16px/1.5 Arial, Helvetica, sans-serif; }
+body { margin: 0; font: 16px/1.5 "Instrument Sans", system-ui, sans-serif; }
 h1, h2, p, dl, dd, ol { margin: 0; padding: 0; }
 [hidden] { display: none !important; }
-a { color: #245a9c; }
+a { color: #171717; }
 button, input, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid #245a9c; outline-offset: 2px; }
 .page { max-width: 1500px; margin: 0 auto; padding: 32px clamp(16px, 3vw, 44px) 48px; }
