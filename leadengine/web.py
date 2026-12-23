@@ -18,6 +18,9 @@ from .outreach import answers, attempts, drafter, grounding, guardrails, replies
 STATIC = Path(__file__).parent / "static"
 
 
+NEWEST = {"Cache-Control": "no-cache"}      # a browser asks for the page again each time: an old copy would hide an update
+
+
 def create_app(path=None, with_scheduler=True, news_runs=True):
     path = path or config.db_path()
 
@@ -51,7 +54,7 @@ def create_app(path=None, with_scheduler=True, news_runs=True):
 
     @app.get("/live")
     def live_page():
-        return FileResponse(STATIC / "live.html")
+        return FileResponse(STATIC / "live.html", headers=NEWEST)
 
     @app.get("/api/live")
     def live_state(request: Request):
@@ -60,7 +63,7 @@ def create_app(path=None, with_scheduler=True, news_runs=True):
 
     @app.get("/evidence")
     def evidence_html():
-        return FileResponse(STATIC / "evidence.html")
+        return FileResponse(STATIC / "evidence.html", headers=NEWEST)
 
     @app.get("/api/evidence")
     def evidence_state():
@@ -106,7 +109,7 @@ def create_app(path=None, with_scheduler=True, news_runs=True):
     def index(request: Request):
         if not access.is_operator(request):
             return RedirectResponse("/live")
-        return FileResponse(STATIC / "dashboard.html")
+        return FileResponse(STATIC / "dashboard.html", headers=NEWEST)
 
     # ---- status -----------------------------------------------------------------------------------
     @app.get("/api/status")

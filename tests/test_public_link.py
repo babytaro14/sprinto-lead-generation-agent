@@ -297,3 +297,8 @@ def test_practice_file_holds_only_invented_people():
     names = {lead[1] for lead in rehearsal.LEADS}
     p = json.loads(live.PRACTICE.read_text())
     assert {c["name"] for c in p["conversations"]} <= names and {m["name"] for m in p["meetings"]} <= names
+
+
+def test_browsers_never_keep_an_old_page(live):  # noqa: F811
+    v = TestClient(web.create_app(live.path, with_scheduler=False))
+    assert all(v.get(u).headers["cache-control"] == "no-cache" for u in ("/live", "/evidence"))
