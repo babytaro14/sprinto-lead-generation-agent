@@ -52,7 +52,7 @@ function sources(c) {                          // one per kind of page, the fund
   const first = { "funding news": 0, "careers page": 1, "review site": 3 };               // open roles say the most, a review site the least
   return out.sort((a, b) => (first[a.name] ?? 2) - (first[b.name] ?? 2)).slice(0, 4);
 }
-const why = (c) => c.why.slice(0, 3).map((w) => cap(w).replace(/\.$/, "").replace(/\bhipaa\b/g, "HIPAA")).join(". ") + ".";
+const why = (c) => c.why.slice(0, 3).map((w) => cap(w).replace(/\.$/, "").replace(/\bhipaa\b/g, "HIPAA").replace(/\bhr\b/g, "HR")).join(". ") + ".";
 
 let S = null, open = null, chosen = false, front = null, sending = false, sent = null, stage = 1, locked = false, point = 0, side = null, sideSource = -1, turn = 0, newest = null, seen = null;
 
@@ -69,7 +69,7 @@ function draw() {
     `<tr><th scope="row"><button type="button" class="co" data-key="c${c.id}" data-side="${c.id}">${esc(c.name)}</button></th><td>${esc(why(c))} ${sources(c).slice(0, 3).map((s, i) => `<button type="button" class="src" data-key="s${c.id}-${i}" data-side="${c.id}" data-source="${i}">${s.name}</button>`).join(", ")}</td><td>${esc(c.person || "Not found yet")}</td><td>${role(c.title || "")}</td><td><span class="mail">${mailbox(c.email || "")}</span></td></tr>`).join("")}</tbody></table>` : `<p class="dim">No company fits yet.</p>`)
     + (S.fit.length < S.wanted && live && S.operator !== false ? `<p style="margin-top:14px"><button type="button" class="btn" data-key="more" id="more">Look for more companies</button></p>` : ""));
 
-  drawReview(); drawStats(); drawTalks(); drawLog(); drawMeetings(); drawScore();
+  drawScan(); drawReview(); drawStats(); drawTalks(); drawLog(); drawMeetings(); drawScore();
   if ($("#side").open) drawSide();
 }
 
@@ -199,12 +199,40 @@ $("#plot").addEventListener("click", (e) => { const b = e.target.closest("[data-
 $("#card").addEventListener("click", (e) => { const t = e.target.closest("[data-talk]"); if (t) { const id = +t.dataset.talk; closePoint(); pick(id, true); } else if (e.target.closest("[data-close]")) closePoint(true); });
 $("#card").addEventListener("keydown", (e) => { if (e.key === "Escape") closePoint(true); });
 
+/* ---- the two refresh buttons ---- */
+let scanning = false;
+function drawScan() {
+  const s = S.scan; if (!s) return;
+  $("#scan").classList.toggle("on", s.running); $("#scan").disabled = s.running;
+  const d = s.done, line = s.running ? s.step : s.error || (d ? `Last search: ${many(d.stories, "funding story", "funding stories")} read, ${many(d.checked, "new company", "new companies")} checked, ${d.fit.length ? `${d.fit.join(", ")} added` : "none passed the bar"}.` : "");
+  $("#scan-line").hidden = !line; if ($("#scan-line").textContent !== line) $("#scan-line").textContent = line;
+  scanning = s.running;
+}
+$("#scan").addEventListener("click", () => asOperator(async () => {
+  if (scanning) return;
+  try { await api("/api/scan", {}); await load(true); } catch (x) { notice(x.message, true); }
+}));
+$("#check").addEventListener("click", () => asOperator(async () => {
+  const b = $("#check"); if (b.disabled) return;
+  b.disabled = true; b.classList.add("on");
+  try { const r = await api("/api/replies/check", {}); await load(true); notice(r.new ? `${many(r.new, "new email")} read.` : "Checked just now. No new email."); }
+  catch (x) { notice(x.message, true); }
+  finally { b.disabled = false; b.classList.remove("on"); }
+}));
+
+function rubricOf(c) {
+  if (!c.rubric || !c.rubric.length) return "";
+  return `<div><div class="dim">Rubric score</div><p style="margin:2px 0 0"><span style="font-size:40px;line-height:1.1;font-weight:500;letter-spacing:-.03em">${c.score}</span> <span class="dim">of 100. ${c.score >= c.bar ? `Qualifies: the bar is ${c.bar}.` : `Under the ${c.bar} bar, so a person reviewed and passed it.`}</span></p>
+    <div class="score">${c.rubric.map((r) => `<div><div class="pair"><span style="font-weight:600">${esc(r.label)}</span><span>${r.points} / ${r.max}</span></div><div class="gauge"><i style="width:${r.points / r.max * 100}%"></i></div><div class="dim" style="margin-top:4px">${r.why.length ? r.why.map(([w, p]) => `${esc(cap(w))} +${p}`).join(", ").replace(/\bhipaa\b/g, "HIPAA").replace(/\bhr\b/g, "HR") : r.known ? "Looked, nothing found" : "Not known, so no points"}</div></div>`).join("")}</div></div>`;
+}
+
 /* ---- one company, from the side ---- */
 function drawSide() {
   const c = S.fit.find((x) => x.id === side); if (!c) return $("#side").close();
   const d = S.drafts.find((x) => x.company_id === side), talk = S.conversations.some((x) => x.id === side);
   put("#side-in", `<div class="pair" style="align-items:flex-start"><div><h2 id="sdh" style="margin:0;font-size:28px;line-height:1.15;font-weight:600">${esc(c.name)}</h2><p class="dim" style="margin:6px 0 0">${d ? "Draft waiting for approval" : talk ? "First email sent" : "No draft yet"}</p></div><button type="button" class="x" data-key="x" data-close style="margin-top:-6px" aria-label="Close company details"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button></div>
     <div><div class="dim">Why it fits</div><p style="margin:4px 0 0;font-size:18px;line-height:1.45">${esc(why(c))}</p></div>
+    ${rubricOf(c)}
     <div><div class="dim" style="margin-bottom:8px">Sources</div><div class="list">${sources(c).map((s, i) => `<div class="source${i === sideSource ? " hit" : ""}"><strong style="display:block;font-weight:600">${cap(s.name)}</strong>${s.says ? `<span style="display:block;overflow-wrap:anywhere">"${esc(s.says)}"</span>` : ""}<a class="dim" style="display:block;overflow-wrap:anywhere" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a></div>`).join("")}</div></div>
     <div><div class="dim">Contact</div><p style="margin:4px 0 0"><strong style="font-weight:600">${esc(c.person || "Not found yet")}</strong>${c.title ? `, ${role(c.title)}` : ""}</p>${c.email ? `<p style="margin:2px 0 0;overflow-wrap:anywhere">${mailbox(c.email)}</p><p class="dim" style="margin-top:4px">Demo only: this address is never emailed.</p>` : ""}</div>
     ${d || talk ? `<div><button type="button" class="btn main" data-key="act" data-act="${d ? "draft" : "talk"}">${d ? "Review draft" : "View conversation"}</button></div>` : ""}`);

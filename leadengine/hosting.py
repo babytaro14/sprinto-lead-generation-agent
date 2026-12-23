@@ -51,6 +51,10 @@ def prepare():
     data.mkdir(exist_ok=True)
     if (SEED / "leads.db").exists() and not started(data / "leads.db"):
         shutil.copy(SEED / "leads.db", data / "leads.db")
+    elif (SEED / "leads.db").exists():                       # the demo has begun: add new companies, change nothing else
+        from . import db, scan
+        with db.connect(str(data / "leads.db")) as c:
+            print("Added from the upload:", scan.merge(str(SEED / "leads.db"), c, passed=True), flush=True)
     os.environ.setdefault("LEADENGINE_REPORTS", str(SEED / "reports"))
 
 

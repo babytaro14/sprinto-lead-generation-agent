@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sprinto outreach agent dashboard</title>
 <link rel="preload" href="/static/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/board.css?v=1">
+<link rel="stylesheet" href="/static/board.css?v=2">
 </head>
 <body>
 <div class="app">
@@ -26,7 +26,8 @@
 
 <div class="row r1">
 <section class="panel p1" id="one" aria-labelledby="h1">
-<div class="head"><h2 id="h1">ICP-fit companies</h2><span class="dim" id="fit-n"></span></div>
+<div class="head"><h2 id="h1">ICP-fit companies</h2><span class="dim" id="fit-n"></span><button type="button" class="again" id="scan" aria-label="Search for new companies now" title="Search for new companies now"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4M13.6 1.6v3h-3"></path></svg></button></div>
+<p class="scan dim" id="scan-line" role="status" hidden></p>
 <div class="box" id="fit"></div>
 </section>
 <section class="panel p2" id="two" aria-labelledby="h2" style="animation-delay:.06s">
@@ -46,7 +47,7 @@
 <div class="live" id="live">
 <section class="panel" aria-label="Counters" style="animation-delay:.12s"><div class="stats" id="stats"></div></section>
 <div class="row r3" id="talks">
-<section class="panel" aria-labelledby="h4" style="animation-delay:.18s"><div class="head"><h2 id="h4">Conversations</h2></div><div class="list" id="talk-list" style="margin:-4px -12px 0"></div></section>
+<section class="panel" aria-labelledby="h4" style="animation-delay:.18s"><div class="head"><h2 id="h4">Conversations</h2><button type="button" class="again" id="check" aria-label="Check for new email now" title="Check for new email now"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4M13.6 1.6v3h-3"></path></svg></button></div><div class="list" id="talk-list" style="margin:-4px -12px 0"></div></section>
 <section class="panel" aria-labelledby="h4b" style="animation-delay:.22s"><div class="head"><h2 id="h4b">Conversation</h2><span class="dim">Full email chain</span></div><div class="chain" id="chain" tabindex="0" role="region" aria-labelledby="h4b"></div></section>
 <section class="panel" aria-labelledby="h5" style="animation-delay:.26s"><div class="head"><h2 id="h5">Agent's reading of the last reply</h2></div><div id="reading" style="display:flex;flex:1"></div></section>
 </div>
@@ -110,6 +111,6 @@
 <p id="notice" class="toast" role="status" hidden></p>
 </div>
 <script src="/static/editor.js?v=1"></script>
-<script src="/static/board.js?v=2"></script>
+<script src="/static/board.js?v=3"></script>
 </body>
 </html>

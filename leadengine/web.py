@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import access, config, contacts, db, evidence_page, ingest, live, llm, pipeline, research, rubric, scheduler, search, timeline, zoho
+from . import access, config, contacts, db, evidence_page, ingest, live, llm, pipeline, research, rubric, scan, scheduler, search, timeline, zoho
 from .learning import disagreement, rules
 from .outreach import answers, attempts, drafter, grounding, guardrails, replies, review, senders, sending
 
@@ -257,6 +257,16 @@ def create_app(path=None, with_scheduler=True, news_runs=True):
         bg(pipeline.run_daily, "manual", path)
         return {"started": True}
 
+    @app.post("/api/scan")
+    def scan_now():
+        """The live page's refresh button: search for companies in a copy, so replies are never held up."""
+        with conn() as c:
+            if db.dataset(c) == "dummy":
+                raise HTTPException(400, "These are practice companies: a live search is refused")
+        if not scan.start(path):
+            raise HTTPException(409, "A search is already running")
+        return {"started": True}
+
     @app.get("/api/runs")
     def runs():
         with conn() as c:
@@ -391,6 +401,8 @@ def create_app(path=None, with_scheduler=True, news_runs=True):
     @app.post("/api/replies/check")
     def check_replies():
         with conn() as c:
+            if attempts.paused(c):
+                raise HTTPException(409, "Everything is paused. Press Resume first")
             try:
                 n = replies.poll_gmail(c)
             except senders.SendError as e:

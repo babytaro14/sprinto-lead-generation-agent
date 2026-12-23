@@ -2,7 +2,7 @@
 import json
 import statistics
 
-from . import access, config, contacts, db, rubric
+from . import access, config, contacts, db, rubric, scan
 from .booking import calendar as cal
 from .outreach import attempts, auto, replies, review, rich, second, senders
 
@@ -28,7 +28,7 @@ def state(conn, operator=True):
     return with_practice({
         "auto": auto.enabled(), "dataset": db.dataset(conn), "to": config.env("REDIRECT_TO"),
         "sender": config.env("SENDER_NAME"), "from": box.mailbox() if hasattr(box, "mailbox") else None,
-        "operator": operator, "paused": attempts.paused(conn), "second_model": second.model(), "readings": readings(conn, names), "wanted": config.env_int("MIN_FIT", 3), "fit": fit, "check": replies.poll_state,
+        "operator": operator, "scan": {k: scan.state[k] for k in ("running", "step", "done", "error")}, "paused": attempts.paused(conn), "second_model": second.model(), "readings": readings(conn, names), "wanted": config.env_int("MIN_FIT", 3), "fit": fit, "check": replies.poll_state,
         "drafts": drafts,
         "counters": {"sent": q("SELECT (SELECT COUNT(*) FROM send)+(SELECT COUNT(*) FROM booking_message)"),
                      "first": q("SELECT COUNT(*) FROM send WHERE kind='outreach'"),
@@ -80,6 +80,22 @@ def _telling(e):
     return not q, TELLING.get(e["dim"], 9), not q[:1].isupper()
 
 
+def points(c):
+    """The rubric for the company panel: points per signal, and in plain words what earned them."""
+    bd = json.loads(c["breakdown_json"] or "{}")
+    says = rubric.PHRASES | {"funding_stage": c["funding_stage"], "open_roles": "open roles on the job board", "company_size": "10 to 1,000 people",
+                             "compliance": "no certification shown", "regulated_data": next((w for w in json.loads(c["reasons_json"] or "[]") if w.startswith("handles ")), "handles sensitive data")}
+    out = []
+    for key, label, most, _ in rubric.RUBRIC:
+        b = bd.get(key)
+        if b:
+            got = [(says.get(p["dim"]) or p["dim"].replace("_", " "), p["points"]) for p in b["parts"] if p["points"]]
+            if key == "certification_gap" and b["points"] in (5, 15):
+                got = [("certification only in hosting or partner wording" if b["points"] == 5 else "working toward a certification", b["points"])]
+            out.append({"label": label, "points": b["points"], "max": most, "why": got, "known": b["known"]})
+    return out
+
+
 def companies(conn):
     out = []
     for c in db.rows(conn.execute(
@@ -95,7 +111,7 @@ def companies(conn):
         links = list(links.values())[:5]
         why = json.loads(c["reasons_json"] or "[]") or [f"{rubric.PHRASES.get(e['dim'], e['dim'].replace('_', ' '))}: {e['quote'][:110]}" for e in links if e["quote"]]
         out.append({"id": c["id"], "name": c["name"] or c["website"], "website": c["website"], "score": c["score"],
-                    "stage": c["funding_stage"], "why": why[:4], "news": c["source_url"],
+                    "stage": c["funding_stage"], "rubric": points(c), "bar": rubric.QUALIFY, "why": why[:4], "news": c["source_url"],
                     "links": links, "person": k.get("name"), "title": k.get("title"), "email": k.get("email")})
     return out
 

@@ -118,3 +118,8 @@ html{color-scheme:light}[hidden]{display:none!important}
 .pin{width:min(400px,calc(100vw - 32px));margin:auto;border-radius:12px}.pin h2{font-size:20px}
 .app .src{min-height:24px}.app a.src{color:inherit}.source a{color:var(--mut)}.source a:hover{color:#b3261b}
 .sheet .btn[hidden]{display:none}
+
+.again{display:grid;place-items:center;flex:none;width:32px;height:32px;margin:-5px -6px -5px 4px;border:0;border-radius:8px;background:none;color:#62625f}
+.again:hover{background:#f1f1ef;color:#171717}.again.on svg{animation:again 1s linear infinite}@keyframes again{to{transform:rotate(360deg)}}
+.scan{margin:-4px 0 12px!important}.score{display:grid;gap:14px;margin-top:10px}.score .gauge{height:6px;margin-top:5px;border-radius:3px;background:#ececea;overflow:hidden}.score .gauge i{display:block;height:100%;border-radius:3px;background:#171717}
+@media (prefers-reduced-motion:reduce){.again.on svg{animation:none;opacity:.4}}
