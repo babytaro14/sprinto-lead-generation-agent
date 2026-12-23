@@ -80,6 +80,8 @@ Hosting on Railway, with the `railway` command installed and signed in:
 
 A new upload replaces the companies only until the first email is sent. Run one copy only: stop `demo-day` on your computer while the link is up, or both may answer the same reply.
 
+**Edit** opens an editor with bold, colours, lists and links. The server keeps only that formatting (`outreach/rich.py`), checks the plain words behind it, and sends the same words as text and as HTML. The font is Instrument Sans, under the licence in `static/OFL-InstrumentSans.txt`.
+
 A second model (`SECOND_MODEL`, by default from another maker) labels every reply on its own. The distance between the two labels is the disagreement score on the live page. It never changes an answer.
 
 ## Connect Gmail and Google Calendar (one sign-in for both)

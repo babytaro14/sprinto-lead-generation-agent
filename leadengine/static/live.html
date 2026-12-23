@@ -3,59 +3,113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sprinto outreach agent - live results</title>
-<link rel="stylesheet" href="/static/live.css?v=3">
+<title>Sprinto outreach agent dashboard</title>
+<link rel="preload" href="/static/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/board.css?v=1">
 </head>
 <body>
-<div class="page">
-<header class="top">
-  <div><h1>Sprinto outreach agent - live results</h1><p id="who"></p></div>
-  <p class="pulse" id="pulse"><i></i><span>Connecting…</span></p>
-</header>
-<nav class="jump" aria-label="Parts of the demo">
-  <a href="#p1"><b class="n">1</b>ICP-fit companies</a><a href="#p2"><b class="n">2</b>Review and send</a><a href="#p3"><b class="n">3</b>Live conversations and results</a>
-</nav>
-<p id="paused" class="paused" hidden>Everything is paused. Nothing is read or sent until you press Resume.</p>
+<div class="app">
+<div class="cap" aria-hidden="true"></div>
+<header class="top"><div class="inner bar">
+<h1 style="line-height:0"><img src="/static/logo.webp" alt="Sprinto outreach agent" width="400" height="58" style="width:200px;height:29px;filter:brightness(0)"></h1>
+<p class="pulse" id="pulse"><i></i><span>Connecting</span></p>
+</div></header>
+<nav class="tabs" aria-label="Dashboard stages"><div class="inner"><div>
+<button type="button" class="tab on" data-stage="1" data-to="one" aria-current="true">ICP-fit companies</button>
+<button type="button" class="tab" data-stage="2" data-to="two" aria-current="false">Review and send</button>
+<button type="button" class="tab" data-stage="3" data-to="live" aria-current="false">Live conversations and results</button>
+<span class="slide" id="slide" aria-hidden="true"></span>
+</div></div></nav>
+<p class="sr" role="status" id="say"></p>
+<main class="inner stack">
+<p class="halt" id="halt" hidden>Everything is paused. Nothing is read or sent until you press Resume.</p>
 
-<div class="row first">
-  <section class="card" id="p1"><h2><b class="n">1</b><span>ICP-fit companies (minimum <span id="fit-min">3</span>)</span></h2><div id="fit" class="wide"></div></section>
-  <section class="card" id="p2"><h2><b class="n">2</b>Review and send</h2>
-    <p id="rev-empty" class="empty">No first email is waiting.</p>
-    <form id="rev" hidden>
-      <p class="k">To (hard-coded)</p><p class="v" id="rev-to"></p>
-      <label class="k" for="rev-subject">Subject (company name included)</label>
-      <p class="v" id="rev-subject-text"></p><input id="rev-subject" autocomplete="off" hidden>
-      <div class="mail" id="rev-text"></div><textarea id="rev-body" rows="14" aria-label="Email text" hidden></textarea>
-      <label class="k" id="rev-whyline" hidden>Why the change (optional)<input id="rev-why" maxlength="300" autocomplete="off"></label>
-      <p id="rev-held" class="held" hidden></p>
-      <label class="tick" id="rev-okline" hidden><input type="checkbox" id="rev-ok"> I checked this text and it is true</label>
-      <div class="acts"><button type="button" id="rev-edit">Edit</button><button type="button" class="gold" id="rev-send">Approve and send</button>
-        <span class="pager" id="rev-pager" hidden><button type="button" id="rev-prev" aria-label="Previous draft">‹</button><span id="rev-n"></span><button type="button" id="rev-next" aria-label="Next draft">›</button></span></div>
-      <p class="note">Nothing is sent until a person clicks Send</p>
-    </form></section>
+<div class="row r1">
+<section class="panel p1" id="one" aria-labelledby="h1">
+<div class="head"><h2 id="h1">ICP-fit companies</h2><span class="dim" id="fit-n"></span></div>
+<div class="box" id="fit"></div>
+</section>
+<section class="panel p2" id="two" aria-labelledby="h2" style="animation-delay:.06s">
+<div class="head"><h2 id="h2">Review and send</h2><span class="dim" id="rev-n"></span></div>
+<div id="rev" class="draft" hidden>
+<div id="rev-draft"></div>
+<p class="held" id="rev-held" hidden></p>
+<label class="check" id="rev-okline" hidden><input type="checkbox" id="rev-ok"><span>I checked this text and it is true</span></label>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:auto"><button type="button" class="btn main" id="rev-send"><span>Approve and send</span></button><button type="button" class="btn" id="rev-edit">Edit</button></div>
+</div>
+<div id="rev-none" style="flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:12px" hidden>
+<p style="font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.02em">Every draft is reviewed</p><p class="dim">New drafts will wait here for approval.</p></div>
+<p class="dim" id="rev-note">Nothing is sent until you approve it.</p>
+</section>
 </div>
 
-<section class="card" id="p3"><h2><b class="n">3</b>Counters</h2><dl class="tiles" id="counters"></dl></section>
-
-<div class="row talk">
-  <section class="card"><h2><b class="n">4</b>Conversations</h2><div id="chat-list"></div><p class="note">New replies appear on their own</p></section>
-  <section class="card"><h2><b class="n">4</b><span id="chat-title">Full email chain</span></h2><div id="chat" tabindex="0" role="log" aria-label="Full email chain"></div></section>
-  <section class="card"><h2><b class="n">5</b>Agent's reading of the last reply</h2><div id="reading"></div></section>
+<div class="live" id="live">
+<section class="panel" aria-label="Counters" style="animation-delay:.12s"><div class="stats" id="stats"></div></section>
+<div class="row r3" id="talks">
+<section class="panel" aria-labelledby="h4" style="animation-delay:.18s"><div class="head"><h2 id="h4">Conversations</h2></div><div class="list" id="talk-list" style="margin:-4px -12px 0"></div></section>
+<section class="panel" aria-labelledby="h4b" style="animation-delay:.22s"><div class="head"><h2 id="h4b">Conversation</h2><span class="dim">Full email chain</span></div><div class="chain" id="chain" tabindex="0" role="region" aria-labelledby="h4b"></div></section>
+<section class="panel" aria-labelledby="h5" style="animation-delay:.26s"><div class="head"><h2 id="h5">Agent's reading of the last reply</h2></div><div id="reading" style="display:flex;flex:1"></div></section>
 </div>
-
-<div class="row last">
-  <section class="card"><h2><b class="n">6</b>Action log</h2><ol id="log" tabindex="0" aria-label="Action log"></ol></section>
-  <section class="card"><h2><b class="n">7</b>Meetings</h2><div id="meets"></div><p class="note">Shows who, what time, and whether the invite went out</p></section>
-  <section class="card"><h2><b class="n">8</b>Disagreement score</h2><div id="score"></div></section>
+<div class="row r4">
+<section class="panel" aria-labelledby="h6" style="animation-delay:.3s"><div class="head"><h2 id="h6">Action log</h2></div><ol class="log" id="log" tabindex="0" aria-labelledby="h6"></ol></section>
+<section class="panel" aria-labelledby="h7" style="animation-delay:.34s"><div class="head"><h2 id="h7">Meetings</h2></div><div id="meets"></div></section>
+<section class="panel" aria-labelledby="h8" style="animation-delay:.38s"><div class="head"><h2 id="h8">Disagreement score</h2><span class="dim" id="score-n"></span></div>
+<div id="avg" style="display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px"></div>
+<div><div class="plot"><div id="plot"></div><div id="card"></div></div>
+<div id="ticks" style="position:relative;height:24px;margin:4px 6px 0 28px" aria-hidden="true"></div><div class="dim" style="text-align:center;font-size:13px">Reply number</div></div>
+<p class="dim" id="score-note"></p></section>
 </div>
-
-<footer><a href="/evidence">Test results and costs</a><a href="/" id="full" hidden>Full dashboard</a>
-  <button type="button" id="pause" hidden>Pause everything</button><button type="button" id="unlock" hidden>Operator PIN</button></footer>
 </div>
-<p id="notice" role="status" hidden></p>
-<dialog id="pin"><form method="dialog"><h2>Operator PIN</h2><p>Anyone can watch. Only the operator can send, edit or pause.</p>
-  <input id="pin-value" type="password" inputmode="text" autocomplete="off" aria-label="Operator PIN"><p id="pin-error" class="held" hidden></p>
-  <div class="acts"><button type="button" id="pin-cancel">Cancel</button><button type="submit" class="gold">Unlock</button></div></form></dialog>
-<script src="/static/live.js?v=4"></script>
+<footer class="foot"><span id="who"></span><a href="/evidence">Test results and costs</a><a href="/" id="full" hidden>Full dashboard</a>
+<button type="button" class="btn" id="pause" hidden>Pause everything</button><button type="button" class="btn" id="unlock" hidden>Operator PIN</button></footer>
+</main>
+
+<dialog class="dlg editor" id="editor" aria-labelledby="edh">
+<div class="ebar"><h2 id="edh">Edit email</h2>
+<button type="button" class="ib max" id="ed-full" aria-label="Full screen" title="Full screen"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M10.5 3H15v4.5M15 3l-5 5M7.5 15H3v-4.5M3 15l5-5"></path></svg></button>
+<button type="button" class="ib" id="ed-close" aria-label="Save and close" title="Save and close"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"></path></svg></button></div>
+<div class="erow"><span class="dim">To</span><span class="chip" id="ed-to"></span></div>
+<div class="erow"><label for="ed-subject" class="dim">Subject</label><strong style="font-weight:600" id="ed-name"></strong><input id="ed-subject" type="text" autocomplete="off"></div>
+<div class="write rich" id="write" role="textbox" aria-multiline="true" aria-label="Message" tabindex="0"></div>
+<p id="ed-bad" role="alert" style="margin:0;padding:0 20px 10px;font-size:14px;color:#b3261b" hidden></p>
+<div class="tools" id="tools"><div id="pop"></div>
+<div class="tbar" role="toolbar" aria-label="Formatting">
+<button type="button" class="ib" aria-label="Undo" title="Undo (⌘Z)" data-act="undo"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4L3.500 7.500 7 11M4 7.500h7.500a4 4 0 010 8H8"></path></svg></button>
+<button type="button" class="ib" aria-label="Redo" title="Redo (⌘⇧Z)" data-act="redo"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4l3.500 3.500L13 11M16 7.500H8.500a4 4 0 000 8H12"></path></svg></button>
+<span class="sep" aria-hidden="true"></span>
+<button type="button" class="pick" style="width: 128px" aria-label="Font" title="Font" aria-haspopup="true" aria-expanded="false" data-act="font"><span id="ed-font">Sans Serif</span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.500l3 3 3-3"></path></svg></button>
+<button type="button" class="pick" style="width: 82px" aria-label="Size" title="Size" aria-haspopup="true" aria-expanded="false" data-act="size"><span id="ed-size">Normal</span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.500l3 3 3-3"></path></svg></button>
+<span class="sep" aria-hidden="true"></span>
+<button type="button" class="ib" aria-label="Bold" title="Bold (⌘B)" aria-pressed="false" data-act="bold"><span style="font-size: 16px; line-height: 1; font-weight: 700">B</span></button>
+<button type="button" class="ib" aria-label="Italic" title="Italic (⌘I)" aria-pressed="false" data-act="italic"><span style="font-size: 16px; line-height: 1; font-style: italic; font-family: Georgia, serif">I</span></button>
+<button type="button" class="ib" aria-label="Underline" title="Underline (⌘U)" aria-pressed="false" data-act="underline"><span style="font-size: 16px; line-height: 1; text-decoration: underline; text-underline-offset: 2px">U</span></button>
+<button type="button" class="ib" aria-label="Strikethrough" title="Strikethrough (⌘⇧X)" aria-pressed="false" data-act="strike"><span style="font-size: 16px; line-height: 1; text-decoration: line-through">S</span></button>
+<button type="button" class="pick" style="width: 44px" aria-label="Text color" title="Text color" aria-haspopup="true" aria-expanded="false" data-act="color"><span id="ed-ink" style="font-size:16px;font-weight:600;line-height:1.1;border-bottom:3px solid #171717">A</span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.500l3 3 3-3"></path></svg></button>
+<span class="sep" aria-hidden="true"></span>
+<button type="button" class="pick" style="width: 50px" aria-label="Align" title="Align" aria-haspopup="true" aria-expanded="false" data-act="align"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 5h13M3.500 8.500h8M3.500 12h13M3.500 15.500h8"></path></svg><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.500l3 3 3-3"></path></svg></button>
+<button type="button" class="ib" aria-label="Numbered list" title="Numbered list (⌘⇧7)" aria-pressed="false" data-act="ol"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5h8.500M8 10h8.500M8 15h8.500M3 3.800l1-.6v3.600M2.900 9h1.800l-1.800 2.300h1.900M2.900 13.500h1.700l-1 1.300a.9.9 0 11-.8 1.300"></path></svg></button>
+<button type="button" class="ib" aria-label="Bulleted list" title="Bulleted list (⌘⇧8)" aria-pressed="false" data-act="ul"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5h8.500M8 10h8.500M8 15h8.500M4 5v.1M4 10v.1M4 15v.1"></path></svg></button>
+<button type="button" class="ib" aria-label="Indent less" title="Indent less (⌘[)" data-act="outdent"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 4h13M10 8h6.500M10 12h6.500M3.500 16h13M6.500 8L4 10l2.500 2"></path></svg></button>
+<button type="button" class="ib" aria-label="Indent more" title="Indent more (⌘])" data-act="indent"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 4h13M10 8h6.500M10 12h6.500M3.500 16h13M4 8l2.500 2L4 12"></path></svg></button>
+<button type="button" class="ib" aria-label="Quote" title="Quote (⌘⇧9)" aria-pressed="false" data-act="quote"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.500v11M8 6h8.500M8 10h8.500M8 14h5"></path></svg></button>
+<button type="button" class="ib" aria-label="Remove formatting" title="Remove formatting (⌘\)" data-act="clear"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4.500h10M10 4.500l-2 9M4 16.500h6M12.500 12.500l4 4M16.500 12.500l-4 4"></path></svg></button>
+</div>
+<div class="efoot"><button type="button" class="btn main" id="ed-save">Save draft</button>
+<button type="button" class="ib on" id="ed-bar" aria-label="Formatting options" title="Formatting options" aria-pressed="true"><span style="font-size: 17px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px">Aa</span></button>
+<button type="button" class="ib" aria-label="Insert link" title="Insert link (⌘K)" aria-expanded="false" data-act="link"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.500 6H6.500a4 4 0 000 8h2M11.500 6h2a4 4 0 010 8h-2M7 10h6"></path></svg></button>
+<button type="button" class="ib" aria-label="Insert emoji" title="Insert emoji" aria-expanded="false" data-act="emoji"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"></circle><path d="M7 12a3.600 3.600 0 006 0M7.700 8v.1M12.300 8v.1"></path></svg></button>
+<button type="button" class="ib" style="margin-left: auto" aria-label="Discard changes" title="Discard changes" id="ed-drop"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.500h12M8 5.500V4h4v1.500M5.500 5.500l.7 10.500h7.600l.7-10.500M8.500 8.500v5M11.500 8.500v5"></path></svg></button></div>
+</div>
+</dialog>
+
+<dialog class="dlg sheet" id="side" aria-labelledby="sdh"><div class="in" id="side-in" style="min-height:100%"></div></dialog>
+
+<dialog class="dlg pin" id="pin" aria-labelledby="pinh"><form method="dialog" class="in"><h2 id="pinh">Operator PIN</h2><p>Anyone can watch. Only the operator can send, edit or pause.</p>
+<label class="field" for="pin-value"><span>PIN</span><input id="pin-value" class="ctl" type="password" autocomplete="off"></label><p id="pin-error" class="held" role="alert" hidden></p>
+<div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn" id="pin-cancel">Cancel</button><button type="submit" class="btn main">Unlock</button></div></form></dialog>
+<p id="notice" class="toast" role="status" hidden></p>
+</div>
+<script src="/static/editor.js?v=1"></script>
+<script src="/static/board.js?v=1"></script>
 </body>
 </html>

@@ -245,3 +245,34 @@ def test_a_restart_keeps_the_demo_and_a_new_upload_replaces_only_an_unused_one(r
         c.execute("INSERT INTO send_attempt(key, company_id, provider, real, intended_to, subject, body) VALUES ('k',1,'x',0,'a','b','c')")
     hosting.prepare()
     assert name() == "Changed"
+
+
+# ---- the page ----
+
+def test_every_file_the_page_asks_for_is_served_without_a_sign_in(live, monkeypatch):  # noqa: F811
+    import re
+    monkeypatch.setenv("OPERATOR_PIN", "secret-42")
+    v = visitor(web.create_app(live.path, with_scheduler=False))
+    page = v.get("/live").text
+    files = set(re.findall(r'(?:src|href)="(/static/[^"]+)"', page)) | set(re.findall(r"url\((/static/[^)]+)\)", v.get("/static/board.css").text))
+    assert len(files) >= 6 and all(v.get(f).status_code == 200 for f in files)
+    assert "https://fonts" not in page and "SIL OPEN FONT LICENSE" in v.get("/static/OFL-InstrumentSans.txt").text
+
+
+def test_formatting_reaches_the_page_clean_and_only_the_operator_can_save_it(live, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("OPERATOR_PIN", "secret-42")
+    app = web.create_app(live.path, with_scheduler=False)
+    v, o = visitor(app), visitor(app)
+    o.post("/api/unlock", json={"pin": "secret-42"})
+    d = next(x for x in v.get("/api/live").json()["drafts"] if x["name"] == "Brackenly")
+    assert d["html"] is None and d["company_id"]
+    words = d["body"].split("\n")
+    text = {"subject": d["subject"], "body": "ignored", "html": "".join(f"<div>{w or '<br>'}</div>" for w in words[:-1])
+            + f'<div><b onclick="x()">{words[-1]}</b><script>x()</script></div>'}
+    assert v.post(f"/api/drafts/{d['id']}/save", json=text).status_code == 401
+    assert o.post(f"/api/drafts/{d['id']}/save", json=text).status_code == 200
+    now = next(x for x in v.get("/api/live").json()["drafts"] if x["id"] == d["id"])
+    old = {"subject": d["subject"], "body": d["body"] + " Changed.", "hash": d["hash"]}
+    assert o.post(f"/api/drafts/{d['id']}/save", json=old).status_code == 200
+    assert o.post(f"/api/drafts/{d['id']}/approve", json=old).status_code == 409                  # an old tab
+    assert now["body"] == d["body"] and "<b>" in now["html"] and "onclick" not in now["html"] and "script" not in now["html"]

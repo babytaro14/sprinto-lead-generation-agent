@@ -329,13 +329,13 @@ def create_app(path=None, with_scheduler=True, news_runs=True):
     @app.post("/api/drafts/{did}/save")
     def save(did: int, p: dict = Body(...)):
         with conn() as c:
-            _act(lambda: review.save_edit(c, did, p["subject"], p["body"], p.get("hash"), why=p.get("why")))
+            _act(lambda: review.save_edit(c, did, p["subject"], p["body"], p.get("hash"), why=p.get("why"), html=p.get("html")))
             return draft_view(c, did)
 
     @app.post("/api/drafts/{did}/approve")
     def approve(did: int, p: dict = Body(...)):
         with conn() as c:
-            _act(lambda: review.approve(c, did, p["subject"], p["body"], p.get("hash"), why=p.get("why")))
+            _act(lambda: review.approve(c, did, p["subject"], p["body"], p.get("hash"), why=p.get("why"), html=p.get("html")))
             return draft_view(c, did)
 
     @app.post("/api/drafts/{did}/reject")

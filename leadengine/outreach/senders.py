@@ -323,7 +323,7 @@ def envelope(subject, body, contact, company, banner):
     return re_ + base, body
 
 
-def build_message(sender_from, to, subject, body, reply_to=None):
+def build_message(sender_from, to, subject, body, reply_to=None, body_html=None):
     msg = EmailMessage()
     msg["To"] = to
     if sender_from:
@@ -334,7 +334,7 @@ def build_message(sender_from, to, subject, body, reply_to=None):
     if reply_to:
         msg["List-Unsubscribe"] = f"<mailto:{reply_to}?subject=unsubscribe>"
     msg.set_content(body)
-    msg.add_alternative(as_html(body), subtype="html")
+    msg.add_alternative(as_html(body) if body_html is None else body_html, subtype="html")
     return msg
 
 

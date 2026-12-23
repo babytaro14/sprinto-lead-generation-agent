@@ -61,6 +61,7 @@ MIGRATIONS = [
     ("email_memory", "embed_model", "TEXT"),
     ("email_memory", "why", "TEXT"),
     ("email_memory", "parts_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("draft", "body_html", "TEXT"),                        # the editor's formatting of body, cleaned
 ]
 
 

@@ -3,7 +3,7 @@ An earlier attempt with no clear result is settled against Gmail's Sent mail fir
 import threading
 
 from .. import config, db
-from . import answers, attempts, guardrails, senders
+from . import answers, attempts, guardrails, rich, senders
 
 
 def compose(draft, contact, company):
@@ -19,6 +19,18 @@ def compose(draft, contact, company):
                   " Delivered to this inbox instead. Reply to this thread to simulate the prospect's reply.\n\n")
         subject, body = senders.envelope(subject, body, contact, company, banner)
     return subject, body, redirect
+
+
+def formatted(draft, text):
+    """The HTML part of a formatted draft, with the same words as the plain `text` from compose(): what is around the
+    draft there, its formatting, the rest. None sends the usual HTML, which is also the answer if the two disagree."""
+    words = draft["body"].rstrip()
+    markup = rich.clean(draft.get("body_html") or "")        # the stored value is never trusted
+    before, found, after = text.rpartition(words)
+    if not markup or not found or rich.to_text(markup) != words.strip():
+        return None
+    around = [senders.as_html(part) if part.strip() else "" for part in (before, after)]
+    return f"{around[0]}<div>{markup}</div>{around[1]}"
 
 
 def send_draft(conn, draft_id, override_facts=False, actor="human", learn_async=True):
@@ -43,7 +55,8 @@ def send_draft(conn, draft_id, override_facts=False, actor="human", learn_async=
     deliver_to = redirect if sender.real else contact["email"]
     if sender.real and not redirect:      # belt and braces: never email a prospect from this build
         return {"ok": False, "blocks": ["REDIRECT_TO is not set"], "warnings": []}
-    msg = senders.build_message(None, deliver_to, subject, body, reply_to=redirect or None)
+    msg = senders.build_message(None, deliver_to, subject, body, reply_to=redirect or None,
+                                body_html=formatted(draft, body))
     # Thread follow-ups onto the original email.
     if draft["kind"] != "outreach":
         prev = conn.execute("SELECT thread_id, subject FROM send WHERE company_id=? AND kind='outreach'",
