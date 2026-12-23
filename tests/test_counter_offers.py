@@ -43,7 +43,7 @@ def test_a_taken_time_gets_the_nearest_free_ones():
     want = NOW.replace(tzinfo=cal.local_tz(), day=24, hour=15, minute=0)
     fake = cal.reset_fake([(want, want + timedelta(minutes=30))])
     offer = [cal.parse_time(t) for t in cal.next_free(fake, set(), near=want)]
-    assert [(t.day, t.hour, t.minute) for t in offer] == [(24, 14, 45), (25, 15, 0), (28, 15, 0)]
+    assert [(t.day, t.hour, t.minute) for t in offer] == [(24, 14, 45), (28, 15, 0), (29, 15, 0)]     # never the 25th
 
 
 def test_the_live_conversation_again(conn, sent, monkeypatch):  # noqa: F811
@@ -77,7 +77,7 @@ def test_wording_when_their_own_time_is_taken_or_free(conn, sent, monkeypatch): 
     monkeypatch.setattr(config, "llm_enabled", lambda: True)
     monkeypatch.setattr(llm, "ask_tools", lambda *a, **k: calls.pop(0))
     agent.start(conn, sent, "Thursday at 3?")
-    assert "I can't do the time you suggested" in last_email(conn)
+    assert "already booked on Thu 24 Dec, 15:00" in last_email(conn)
     agent.on_reply(conn, sent, "booking_reply", "Monday at 11 or 1 instead?")
     assert "these work on my side" in last_email(conn)
     agent.on_reply(conn, sent, "booking_reply", "No, none of those now")

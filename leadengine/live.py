@@ -112,8 +112,13 @@ def log(conn, names, limit=40):
         if a["action"] == "reply_labelled":                # the same word as in the reading panel
             d["label"] = read.get(d.get("reply_id"), d.get("label"))
         line = sentence(a["action"], names.get(a["company_id"], "someone"), d, a["actor"])
+        if line and a["action"] == "reply_unmatched" and out and out[-1].get("n"):
+            out[-1]["n"] += 1                              # one line, not one for every newsletter
+            out[-1]["text"] = f"Got {out[-1]['n']} emails that fit no single company: left alone"
+            continue
         if line:
-            out.append({"at": a["at"], "text": line, "kind": "quiet" if a["action"] == "auto_silent" else ""})
+            out.append({"at": a["at"], "text": line, "kind": "quiet" if a["action"] == "auto_silent" else "",
+                        **({"n": 1} if a["action"] == "reply_unmatched" else {})})
         if len(out) == limit:
             break
     return out

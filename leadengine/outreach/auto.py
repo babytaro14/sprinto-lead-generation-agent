@@ -76,12 +76,20 @@ def disclosure():
 
 DOUBT = "What would you need to see before this felt worth your time?"
 
+AGENDA = re.compile(r"\bwhat\b[^.?!\n]{0,40}\b(?:call|demo|meeting|walk[- ]?through|session)\b[^.?!\n]{0,30}\b(?:cover|about|include|look like|involve)"
+                    r"|\bwhat\b[^.?!\n]{0,30}\b(?:cover|discuss|go (?:through|over))\b[^.?!\n]{0,30}\b(?:call|demo|meeting|walk[- ]?through|session)\b"
+                    r"|\bagenda\b", re.I)
+ON_THE_CALL = ("On the call we'd look at where you are with compliance today, which frameworks your customers ask for, and what "
+               "Sprinto would and wouldn't take off your plate. Your questions come first.")
+
 
 def fallback(texts, later, arranging, doubt=False):
     """An honest answer when the approved facts do not cover it. Written here, so it cannot promise anything."""
     from . import answers
     topics = [TOPIC[g] for g in answers.gaps(texts, config.seller_facts()) if g in TOPIC]
     about = " and ".join(topics) if topics else "that"
+    if AGENDA.search(texts[-1]) and not topics:      # says nothing about the product, so it needs no approved fact
+        return ON_THE_CALL + ("" if arranging else "\n\n" + config.env("CALL_TO_ACTION", "Worth a 15-minute call next week?"))
     if doubt and not later and not topics:           # they asked nothing: do not answer a question that is not there
         return f"That's fair, and thanks for saying it plainly. I won't push for a call. {DOUBT}"
     if later:
@@ -109,11 +117,11 @@ def safe_text(conn, draft, texts, arranging, hesitant=False):
         bad.append("it names an amount")
     if draft["source"] == "template" or bad:
         doubt = hesitant and "?" not in texts[-1]
-        if doubt and conn.execute("SELECT 1 FROM send WHERE company_id=? AND kind='answer' AND final_text LIKE ?",
-                                  (draft["company_id"], f"%{DOUBT}%")).fetchone():
+        if doubt and conn.execute("SELECT 1 FROM send WHERE company_id=? AND kind='answer' AND (final_text LIKE ? OR final_text LIKE ?)",
+                                  (draft["company_id"], f"%{DOUBT}%", f"%{LAST_WORD}%")).fetchone():
             later = True                                 # asked once already: leave the door open instead
         return fallback(texts, later, arranging, doubt), missing, "; ".join(bad)[:200] or "the model was not available"
-    text = core(draft["body"])
+    text = core(draft["body"]).replace(" \u2014 ", ", ")
     topics = [TOPIC[g] for g in gaps if g in TOPIC]
     if topics and not (ADMITS.search(text) and all(t.split()[-1].rstrip("s") in text.lower() for t in topics)):
         text += f"\n\nI don't want to guess about {' and '.join(topics)} by email, so that's best covered on a short call."
@@ -162,8 +170,55 @@ def answer_text(conn, cid, arranging=True):
     d = open_answer(conn, cid)
     if not d:
         return None
-    text, _, _ = safe_text(conn, d, [m["text"] for m in answers.messages(conn, cid)], arranging)
+    texts = [m["text"] for m in answers.messages(conn, cid)]
+    text, _, _ = safe_text(conn, improve(conn, d, texts), texts, arranging)
     return answers.without_call(text, config.env("CALL_TO_ACTION"))
+
+
+def improve(conn, d, texts):
+    """A draft that fails a check is rewritten once with the reason. If the second one fails too, the fixed text goes out."""
+    from . import answers, drafter
+    if d["source"] == "template" or d["replaces_id"] or any(STEERING.search(t) for t in texts) \
+            or answers.AUTOMATED in answers.gaps(texts, config.seller_facts()):
+        return d
+    bad = drafter.recheck(conn, d)["problems"]
+    if not bad:
+        return d
+    conn.execute("UPDATE draft SET status='rejected', approved_at=NULL, reject_note='failed a check: rewritten once' WHERE id=?", (d["id"],))
+    conn.commit()                                        # never hold the database while the model writes
+    try:
+        new = drafter.create_draft(conn, d["company_id"], "answer", actor="agent", redraft={
+            "draft_id": d["id"], "note": "; ".join(bad)[:600], "tags": "", "text": d["body"]})
+        conn.commit()
+        return db.one(conn.execute("SELECT * FROM draft WHERE id=?", (new,)))
+    except Exception:
+        conn.rollback()
+        conn.execute("UPDATE draft SET status=?, reject_note=NULL WHERE id=?", (d["status"], d["id"]))
+        conn.commit()
+        return d
+
+
+# A plain "no" ends it: our first email promises that. "Not moving forward at this time" may only be about timing.
+FIRM_NO = re.compile(r"\bnot interested\b|\bno,? thank|^\s*no\b|\bnever\b|\bleave (?:it|this)\b|\bstop\b"
+                     r"|\bdo(?:n['’]?t| not) (?:follow|reach|get in touch|come back|write|email|contact)", re.I)
+SOFT_NO = re.compile(r"\bat th(?:is|e) (?:time|point|moment|stage)\b|\b(?:right|just) now\b|\bfor now\b|\bcurrently\b|\bthis (?:quarter|year)\b"
+                     r"|\bmov(?:e|ing) forward\b|\balready\b|\bbudgets?\b|\bpriorit\w+\b|\btiming\b", re.I)
+LAST_WORD = "I won't write again unless you reply."
+
+
+def soft_no(conn, cid, text):
+    """One polite question after a soft no, once. None: stay silent."""
+    from . import answers
+    if FIRM_NO.search(text) or not (SOFT_NO.search(text) or answers.not_now([text])) or conn.execute(
+            "SELECT 1 FROM send WHERE company_id=? AND kind='answer' AND final_text LIKE ?", (cid, f"%{LAST_WORD}%")).fetchone():
+        return None
+    if re.search(r"\balready\b|\bvanta\b|\bdrata\b|\bsecureframe\b", text, re.I):
+        ask = "if you could change one thing about the setup you have, what would it be?"
+    elif re.search(r"\bbudget|\bpriorit|\bquarter\b|\byear\b|\btiming\b", text, re.I):
+        ask = "is there a time of year when this usually comes up for you?"
+    else:
+        ask = "was it the timing, a setup that already works for you, or just not a priority?"
+    return f"Thanks for telling me, that's completely fine. One quick question, if you don't mind: {ask}\n\nEither way, {LAST_WORD}"
 
 
 def silent(conn, cid, rid, why, person=False):
@@ -237,6 +292,10 @@ def finish(conn, cid, rid, before, mail_at=None):
     agreed = bool(b and b["status"] == "done" and state.get("confirmed_time"))
     if r["classification"] in SILENT and label != "booked_call" and not offered and not (
             r["classification"] == "not_interested" and agreed):
+        from .replies import strip_quoted
+        last = soft_no(conn, cid, strip_quoted(r["body"])) if r["classification"] == "not_interested" and not b else None
+        if last:
+            return _send_own(conn, cid, rid, contact, last, done, "accepted the no and asked one question")
         return silent(conn, cid, rid, SILENT[r["classification"]])
     if offered:
         if d:                                            # its text went out above the times
@@ -272,7 +331,9 @@ def finish(conn, cid, rid, before, mail_at=None):
     missing = unused = middle = None
     hesitant = json.loads(r["reading_json"] or "{}").get("label") == "Hesitant"
     if d:
-        middle, missing, unused = safe_text(conn, d, [m["text"] for m in answers.messages(conn, cid)],
+        texts = [m["text"] for m in answers.messages(conn, cid)]
+        d = improve(conn, d, texts)
+        middle, missing, unused = safe_text(conn, d, texts,
                                             bool(b and b["status"] != "escalated"), hesitant)
     if words:
         if middle:

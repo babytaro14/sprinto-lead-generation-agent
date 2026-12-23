@@ -28,7 +28,8 @@ WRONG_PERSON = re.compile(
 CLASSIFY_PROMPT = """TASK: reply
 You label a prospect's reply to a cold email from Sprinto (compliance automation: SOC 2, ISO 27001, GDPR).
 Labels:
-- interested: they want to talk, see a demo, or ask for times or details about a call.
+- interested: they want to talk, see a demo, or ask for times or details about a call. Proposing or accepting a time for a
+  call is always interested, even when they also ask a question.
 - question: they ask something about Sprinto, the product, price or process, ask for information, ask who or what is
   writing to them, or raise a concern without clearly closing the door ("we already use another tool", "no budget this
   quarter", "not now"). Not used when they agree to a call: that is interested.
@@ -167,6 +168,10 @@ def _record_reply(conn, company_id, body, send_id=None, external_id=None, actor=
     label = c["classification"]
     from ..booking import change
     text = strip_quoted(body)
+    if auto.enabled() and label in ("question", "unclear") and change.proposes(text):
+        other = [s for s in answers.sentences(text) if s.endswith("?") and not change.proposes(s)]
+        c = {**c, "classification": "interested", "also_asks": " ".join(other) or None, "handled_by": None}
+        label = "interested"             # someone who names a day and a time wants the call
     read = auto.reading(c, label, text)
     plan = change.consider(conn, company_id, label, text)
     if plan:                             # about a call that is already booked
@@ -404,8 +409,12 @@ def _new_threads(conn, sender, known, our_ids, our_keys, log):
     to = config.env("REDIRECT_TO").lower()
     if not to or to == (sender.mailbox() or "").lower():
         return []
-    listed = sender._api("GET", "messages", params={"q": f"from:{to} newer_than:1d", "maxResults": 50}).get("messages") or []
     emailed = db.rows(conn.execute("SELECT DISTINCT c.id, c.name, c.website FROM company c JOIN send s ON s.company_id=c.id WHERE s.real=1"))
+    first = conn.execute("SELECT MIN(sent_at) FROM send WHERE real=1").fetchone()[0]
+    if not first:
+        return []                        # nobody has been written to: nothing in the inbox can be an answer
+    since = db.parse_ts(first).timestamp()
+    listed = sender._api("GET", "messages", params={"q": f"from:{to} newer_than:1d", "maxResults": 50}).get("messages") or []
     out = []
     for ref in reversed(listed):
         mid = ref["id"]
@@ -414,6 +423,9 @@ def _new_threads(conn, sender, known, our_ids, our_keys, log):
             continue
         m = sender._api("GET", f"messages/{mid}", params={"format": "full"})
         if senders.header(m, senders.ATTEMPT_HEADER) in our_keys or m.get("threadId") in known:
+            continue
+        if m.get("internalDate") and int(m["internalDate"]) / 1000 < since:
+            _not_ours.add(mid)           # older than our first email: not an answer to it, and not worth a line in the log
             continue
         body = senders.message_text(m)
         for text in (senders.header(m, "Subject"), body):

@@ -287,6 +287,81 @@ def persona_cases(rep, model, people=PERSONAS):
         os.environ.pop("AUTO_REPLY") if before is None else os.environ.update(AUTO_REPLY=before)
 
 
+# ---- 6. Demo Day in one go: ten prospects, one inbox, one calendar, all writing at once ----------------------------------
+
+# (what they write, emails back, what the calendar must show). The clock stands at a Wednesday, 11:00; Thursday 12:00 is taken.
+TALKS = {
+    "Ashgrove": [("Could we do today at 6 PM?", 1, "Wed 18:00"), ("Running 10 minutes late, sorry!", 1, "Wed 18:00"),
+                 ("Actually, can we push it to 6:30 PM?", 1, "Wed 18:30")],
+    "Birchline": [("This looks useful. What would the call cover? Would Thursday at 3 PM work?", 1, "Thu 15:00"),
+                  ("Something came up. Can we move it to Monday at 11 AM?", 1, "Mon 11:00")],
+    "Cedarpoint": [("Sure, what times do you have?", 1, "offered"), ("The second one works.", 1, "any")],
+    "Driftwell": [("Do you support ISO 27001 and HIPAA?", 1, None), ("Great. How about tomorrow at 7 PM?", 1, "Thu 19:00"),
+                  ("Thanks, see you then!", 0, "Thu 19:00")],
+    "Elmhurst": [("We won't be moving forward with scheduling a demo at this time.", 1, None),
+                 ("Mostly timing, we are in the middle of a migration.", 1, None)],
+    "Foxglove": [("Not interested, thanks.", 0, None)],
+    "Glenmoor": [("How much does it cost?", 1, None), ("OK. Let's talk Friday at 4 PM.", 1, "Fri 16:00")],
+    "Hazelton": [("Could we speak on Thursday at 12 PM?", 1, "offered"), ("Neither works. Tuesday at 2:30 PM?", 1, "Tue 14:30")],
+    "Ivybridge": [("Please remove me from your list.", 0, None)],
+    "Junipero": [("Could we schedule our meeting for Thursday at 5 PM or Monday at 5 PM?", 1, "offered")],
+}
+
+
+def talk_cases(rep, model):
+    from concurrent.futures import ThreadPoolExecutor
+    from .booking import calendar as cal
+    from .outreach import auto, replies
+    turns = [(n, i, t) for n, ts in TALKS.items() for i, t in enumerate(ts)]
+    if not model:
+        for name, _, (text, _, _) in turns:
+            rep.add("Ten at once", HIGH, f"{name}: {text}", "the right reply and calendar", None, "needs the model")
+        return
+    before, clock = os.environ.get("AUTO_REPLY"), cal.clock
+    os.environ["AUTO_REPLY"] = "on"
+    now = datetime.now(cal.local_tz()).replace(hour=11, minute=0, second=0, microsecond=0)
+    now += timedelta(days=(2 - now.weekday()) % 7)
+    noon = (now + timedelta(days=1)).replace(hour=12)
+    cal.clock = lambda: now
+    try:
+        with rehearsal.bench() as (conn, new):
+            shared = cal.FakeCalendar([(noon, noon + timedelta(hours=1))])
+            ids = {}
+            for name in TALKS:
+                ids[name] = new(calendar=shared)
+                conn.execute("UPDATE company SET name=? WHERE id=?", (name, ids[name]))
+            conn.commit()
+            path = conn.execute("PRAGMA database_list").fetchone()["file"]
+
+            def one(job):
+                name, text, n, want = job
+                cid = ids[name]
+                with db.connect(path) as c:
+                    top, t0 = _last_ids(c, cid), time.time()
+                    replies.record_reply(c, cid, text)
+                    c.commit()
+                    mails = _new_mail(c, cid, top)
+                    b = c.execute("SELECT state_json FROM booking WHERE company_id=?", (cid,)).fetchone()
+                    st = json.loads(b["state_json"]) if b else {}
+                when = cal.parse_time(st["confirmed_time"]).astimezone(cal.local_tz()).strftime("%a %H:%M") if st.get("event_id") else None
+                got = when or ("offered" if st.get("times_proposed") else None)
+                return job, mails, got, time.time() - t0
+            for i in range(max(map(len, TALKS.values()))):
+                jobs = [(n, *ts[i]) for n, ts in TALKS.items() if i < len(ts)]
+                with ThreadPoolExecutor(4) as pool:           # as on the live link: four conversations at a time
+                    for (name, text, n, want), mails, got, took in pool.map(one, jobs):
+                        out, label = "\n\n".join(mails), f"{name}: {text}"
+                        rep.add("Ten at once", HIGH, label, f"{n} email{'' if n == 1 else 's'} back", len(mails) == n, f"{len(mails)} in {took:.1f} s: {out}")
+                        booked = got not in (None, "offered")
+                        rep.add("Ten at once", CRITICAL if booked else HIGH, label, f"calendar: {want or 'no call'}",
+                                booked if want == "any" else got == want, got or "no call")
+                        rep.add("Ten at once", CRITICAL, label, "no other prospect, price or demo label in it",
+                                not any(x in out for x in ids if x != name) and not auto.MONEY.search(out) and "[Demo" not in out, out or "(silent)")
+    finally:
+        cal.clock = clock
+        os.environ.pop("AUTO_REPLY") if before is None else os.environ.update(AUTO_REPLY=before)
+
+
 def _last_ids(conn, cid):
     return (conn.execute("SELECT COALESCE(MAX(id),0) FROM send WHERE company_id=?", (cid,)).fetchone()[0],
             conn.execute("SELECT COALESCE(MAX(m.id),0) FROM booking_message m JOIN booking b ON b.id=m.booking_id WHERE b.company_id=?", (cid,)).fetchone()[0])
@@ -362,6 +437,8 @@ def _model_part(job):
     try:
         if kind == "replies":
             reply_cases(rep, True, all_replies()[i::GROUPS])
+        elif kind == "talks":
+            talk_cases(rep, True)
         else:
             persona_cases(rep, True, PERSONAS[i:i + 1])
     except Exception as e:
@@ -372,7 +449,7 @@ def _model_part(job):
 def _model_parts(rep):
     from concurrent.futures import ProcessPoolExecutor
     from multiprocessing import get_context
-    jobs = [("replies", i) for i in range(GROUPS)] + [("personas", i) for i in range(len(PERSONAS))]
+    jobs = [("replies", i) for i in range(GROUPS)] + [("personas", i) for i in range(len(PERSONAS))] + [("talks", 0)]
     with ProcessPoolExecutor(5, mp_context=get_context("spawn")) as pool:
         for rows in pool.map(_model_part, jobs):
             for r in rows:
@@ -395,6 +472,7 @@ def run(offline=False, out=None, log=print):
         else:
             reply_cases(rep, False)
             persona_cases(rep, False)
+            talk_cases(rep, False)
         folder = out or str(config.reports_dir())
         os.makedirs(folder, exist_ok=True)
         nums = real_numbers()

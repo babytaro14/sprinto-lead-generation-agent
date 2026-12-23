@@ -48,7 +48,10 @@ This opens the live page at http://localhost:8003/live with the invented compani
 
 What may leave without a click is decided in `outreach/auto.py`, not by the model:
 - An answer goes out only if every sentence about Sprinto is backed by `SELLER_FACTS`. Otherwise a fixed text says plainly that it can't confirm that by email.
-- A clear no, an opt-out, a bounce or an away message gets no answer. The action log says why.
+- A plain no, an opt-out, a bounce or an away message gets no answer. The action log says why.
+- A softer no ("not moving forward at this time") gets one polite question, once. A second no is final.
+- When a prospect names one exact time ("Thursday at 3 PM") and it is free, it is booked at once. Their time may be today, with an hour's notice, and from 9:00 to 22:00 (`BOOKING_ASKED_HOURS`). Anything vaguer, or in another time zone, is confirmed with them first.
+- A draft that fails a check is rewritten once before the fixed text is used.
 - Attempts to instruct the agent get one fixed refusal. "Are you a bot?" gets the truth.
 - One email per reply, and at most 12 automatic emails per company.
 
@@ -107,7 +110,7 @@ These are enforced by the database or by code, not only by prompts:
 - An opt-out or bounce suppresses the address, and the rule-based check always wins over the model.
 - robots.txt is obeyed, private IPs are refused, and LinkedIn is never queried. A bot challenge (Cloudflare, CAPTCHA) stops that site; it is never bypassed.
 - Existing customers (Learning → Existing customers) are dropped at research and refused at send.
-- The booking agent can book only a time it proposed and the prospect confirmed. Every time it is given is checked in code: weekday, working hours, at most 30 days out, still free just before booking. The invite's only attendee is `REDIRECT_TO`. If they ask to change a booked call, the same event is moved or cancelled, or new times are offered while the original stays booked.
+- The booking agent can book only a time it proposed and the prospect confirmed or, with automatic replies on, one exact time the prospect named, checked against their own words. Every time it is given is checked in code: weekday, working hours, at most 30 days out, still free just before booking. The invite's only attendee is `REDIRECT_TO`. If they ask to change a booked call, the same event is moved or cancelled, or new times are offered while the original stays booked.
 
 ## Zoho CRM (optional, off by default)
 

@@ -21,7 +21,7 @@ NEEDS_READING = "the reply needs a person to read it"
 ABOUT_TIMES = re.compile(
     r"\b(?:no|none|neither|not|cannot|can['’]?t|won['’]?t|don['’]?t|doesn['’]?t|nope|unfortunately|busy|unavailable|conflicts?|clash(?:es)?"
     r"|other|another|else|different|alternatives?|instead|earlier|later|sooner|resched\w*|move|push|today|tomorrow|week|weeks"
-    r"|month|morning|afternoon|evening|noon|lunch|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?s?"
+    r"|month|morning|afternoon|evening|tonight|noon|lunch|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?s?"
     r"|january|february|march|april|june|july|august|september|october|november|december"
     r"|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b"
     r"|(?<!soc )(?<!soc)(?<!iso )\b\d{1,2}(?::\d\d)?(?:\s*[ap]\.?m\b|st\b|nd\b|rd\b|th\b)?(?![\d%])", re.I)
@@ -30,6 +30,8 @@ PROMPT = """TASK: booking
 You are scheduling a first call between the Growth Lead at Sprinto and a prospect who replied to a cold email.
 Today is {today}. Timezone: {tz}. Working hours: {hours}, Monday to Friday, meetings of {minutes} minutes,
 bookable from tomorrow up to {max_days} days out.
+
+If the reply names a time, always pass it to check_calendar, today and evenings included: code decides whether it can be booked.
 
 STATE (the only memory you have; every tool reads and writes it):
 {state}
@@ -72,6 +74,8 @@ def allowed(state, has_reply):
         return ["book_meeting", "check_calendar", "update_crm"] if has_reply else []
     if not state["calendar_checked"]:
         return ["check_calendar"]
+    if state.get("book_now"):
+        return ["book_meeting"]                                  # they named one exact time, and it is free
     return ["propose_time"] if state["free_slots"] else []      # checked: offer the slots, or hand over if there are none
 
 
@@ -92,6 +96,8 @@ def choose(conn, b, state, reply, refusal):
     if not allow:
         return None, None, allow
     from ..outreach import auto
+    if allow == ["book_meeting"]:
+        return "book_meeting", {"start": state["book_now"]}, allow
     # Answering live: where the state leaves one possible step and the reply names no time, there is nothing to decide.
     quick = auto.enabled() and (allow in (["propose_time"], ["update_crm"]) or
                                 (allow == ["check_calendar"] and not ABOUT_TIMES.search(reply or "")))
@@ -193,6 +199,16 @@ def node_choose(conn):
     return f
 
 
+def _book_now(conn, b, state, reply, args, result):
+    """"Could we do Thursday at 3 PM?" and it is free: book it. Asking them to confirm their own request wastes a round."""
+    from ..outreach import auto
+    from . import change
+    t = change.named_time(reply, args.get("times"), cal.clock()) if auto.enabled() else None
+    if t and result["results"].get(t) == "free":
+        state["book_now"] = t
+        T.checkpoint(conn, b, state, "time_named", None, {}, {"start": t})
+
+
 def node_act(conn):
     def f(g):
         b, state = load(conn, g["booking_id"])
@@ -203,6 +219,8 @@ def node_act(conn):
             res, detail = "refused", f"{p['name']} is not a valid next step; allowed: {allowed(state, bool(g['reply']))}"
         else:
             res, detail = act(conn, b, state, p["name"], p["args"])
+            if res == "ok" and p["name"] == "check_calendar" and g["reply"]:
+                _book_now(conn, b, state, g["reply"], p["args"], detail)
         conn.commit()
         upd = {"steps": g["steps"] + 1, "pending": None, "refusal": None}
         if res == "refused":

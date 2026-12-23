@@ -115,13 +115,14 @@ def check_calendar(conn, b, state, args):
         if state["reply_round"] > config.env_int("BOOKING_MAX_ROUNDS", 3):
             raise Refused(f"{state['reply_round']} rounds of counter-proposals: a person should take this over")
     state.pop("lead", None)
+    state.pop("book_now", None)
     results, asked, taken = {}, [], []
     for s in (args.get("times") or [])[:5]:
         try:
             t = cal.parse_time(s)
         except ValueError:
             continue
-        okb, reason = cal.bookable(t, same_day=bool(state.get("event_id")))
+        okb, reason = cal.bookable(t, same_day=bool(state.get("event_id")), asked=True)
         if not okb:
             results[t.isoformat()] = f"not bookable ({reason})"
             taken.append(t)
@@ -136,7 +137,9 @@ def check_calendar(conn, b, state, args):
     if len(asked) > 1:
         state["lead"] = "Thanks, these work on my side. Which one suits you best?"
     elif taken and not asked:
-        state["lead"] = "Thanks, I can't do the time you suggested. Would one of these work instead?"
+        clash = results[taken[0].isoformat()] == "busy"
+        state["lead"] = (f"Thanks. {'I am already booked on' if clash else 'I am not available on'} {cal.fmt(taken[0].isoformat())}. "
+                         "Would one of these work instead?")
     state["free_slots"] = free[:3]
     state["calendar_checked"] = True
     return {"results": results, "free_slots": state["free_slots"]}
@@ -157,18 +160,24 @@ def propose_time(conn, b, state, args):
 
 
 def book_meeting(conn, b, state, args):
-    if state["meeting_status"] != "pending_confirmation":
+    named = state.get("book_now")                    # set by code: the one exact time they asked for, checked as free
+    if state["meeting_status"] != "pending_confirmation" and not named:
         raise Refused("nothing is waiting for confirmation")
     try:
         start = cal.parse_time(args.get("start", ""))
     except ValueError:
         raise Refused("start is not a time")
-    if start.isoformat() not in state["times_proposed"]:
+    if start.isoformat() not in ([named] if named else state["times_proposed"]):
         raise Refused("book_meeting may only book a time that was proposed and confirmed")
+
+    def refuse(why):
+        if state.pop("book_now", None):              # look at the calendar again, then offer times as usual
+            state["calendar_checked"], state["free_slots"] = False, []
+        raise Refused(why)
     moving = state.get("event_id")                              # a booked call: move that event, never add a second
-    okb, reason = cal.bookable(start, same_day=bool(moving or state.get("same_day")), minutes=state.get("event_minutes"))
+    okb, reason = cal.bookable(start, same_day=bool(moving or state.get("same_day")), minutes=state.get("event_minutes"), asked=True)
     if not okb:
-        raise Refused(f"time is not bookable: {reason}")
+        refuse(f"time is not bookable: {reason}")
     redirect = config.env("REDIRECT_TO")
     if not redirect or "@" not in redirect:
         if not config.DEMO:
@@ -177,18 +186,26 @@ def book_meeting(conn, b, state, args):
     calendar = cal.get_calendar()
     end = start + _length(state)
     if cal.busy_except(calendar, start, end, _own(state)):                           # re-check right before booking
-        raise Refused("that slot is no longer free")
+        refuse("that slot is no longer free")
     if moving:
         calendar.move(moving, start, end)
+        state.pop("book_now", None)
+        state.pop("answer_first", None)
         state.update(meeting_status="confirmed", confirmed_time=start.isoformat(), new_time=None, moved=True)
         return {"booked": True, "moved": True, "event_id": moving, "start": start.isoformat(), "invited": redirect}
     company = db.get_company(conn, b["company_id"])
     contact = db.one(conn.execute("SELECT * FROM contact WHERE id=?", (b["contact_id"],))) or {}
-    summary = f"[Demo] Sprinto intro: {company['name'] or company['website']}"
+    name = company["name"] or company["website"]
+    summary = f"[Demo] Sprinto intro: {name}"
     desc = (f"Booked by the lead engine. Meant for {contact.get('name') or 'the prospect'} "
             f"<{contact.get('email', '?')}>; this build invites only {redirect}.")
+    if config.env("AUTO_REPLY", "off") == "on":      # Demo Day: the inbox plays the prospect, as in the emails
+        summary = f"Sprinto intro: {name}"
+        desc = f"An intro call between {contact.get('name') or name} and {config.env('SENDER_NAME', 'Sprinto')}."
     state["next_event_id"] = state.get("next_event_id") or uuid.uuid4().hex      # kept across retries
     event_id = calendar.insert(start, end, summary, desc, redirect, event_id=state["next_event_id"])
+    state.pop("book_now", None)
+    state.pop("answer_first", None)                             # it goes into the confirmation
     state["next_event_id"] = None                               # the attendee is never chosen by the model
     state["meeting_status"] = "confirmed"
     state["confirmed_time"] = start.isoformat()

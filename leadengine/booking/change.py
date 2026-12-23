@@ -117,6 +117,56 @@ def asked_time(plan, text, orig, now):
     return t, None
 
 
+
+# ---- a time named before any call is booked -------------------------------------------------------------------
+
+_CLOCK = re.compile(r"(?<![\d:.$])\d{1,2}(?:[:.]\d{2})?\s*[ap]\.?m\b|(?<![\d:.$])\d{1,2}:\d{2}\b|\bnoon\b|\bat \d{1,2}\b(?![%\d])", re.I)
+_DAYWORD = re.compile(rf"\b(?:today|tonight|tomorrow|this (?:morning|afternoon|evening)|{_DAY}|\d{{1,2}}(?:st|nd|rd|th)?(?: of)? {_MON}|{_MON} \d{{1,2}})\b", re.I)
+_VAGUE = re.compile(r"\b(?:not|no|can(?:not|['’]?t)|won['’]?t|doesn['’]?t|don['’]?t|isn['’]?t|after|before|between|until|till|from|or|maybe|might"
+                    r"|perhaps|tentativ\w*|busy|(?:around|about) (?=\d)|approx\w*|any ?time|except|unless|either)\b|(?:around|about) \d"
+                    r"|\d\s*(?:-|–|to)\s*\d", re.I)
+_PROPOSES = re.compile(r"\b(?:call|meet\w*|talk|speak|chat|demo|works?|free|available|can we|could we|shall we|let['’]?s|how about|what about"
+                       r"|schedule|book)\b", re.I)
+
+
+def _part(text):
+    """The part of the message that names one clock time, or None when there is none, more than one, or it is hedged."""
+    if len(_CLOCK.findall(text or "")) != 1:
+        return None
+    parts = re.split(r"(?<=[!?;])\s+|(?<=[a-z0-9]\.)\s+(?=[A-Z])|\n+|\b(?:how|what) about\b|\bwhy don['’]t we\b|\bbut\b", text, flags=re.I)
+    part = next((p for p in parts if p and _CLOCK.search(p)), "")
+    return None if not part or _VAGUE.search(part) else part
+
+
+def proposes(text):
+    """"Could we do Thursday at 3 PM?": someone who names a day and a time wants the call, whatever else they ask."""
+    part = _part(text)
+    return bool(part and _DAYWORD.search(text) and _PROPOSES.search(text))
+
+
+def named_time(text, times, now):
+    """The one exact time they asked for, or None. Only then is it booked without asking them to confirm it: the time the
+    model read must match their own words, with a day that can mean only one date."""
+    part = _part(text)
+    if not part or len(times or []) != 1 or re.search(r"\bmy time\b", text, re.I):
+        return None
+    try:
+        t = cal.parse_time(times[0]).astimezone(cal.local_tz())
+    except ValueError:
+        return None
+    if {z for z in ZONE.findall(text.upper())} - {t.tzname()}:
+        return None
+    where = _squash(part if _DAYWORD.search(part) else text)
+    if not _DAYWORD.search(where) or len({d for d in re.findall(rf"\b{_DAY}\b", where)}) > 1:
+        return None
+    ahead = (t.date() - now.astimezone(t.tzinfo).date()).days
+    if re.search(rf"\b{_DAY}\b", where) and ahead in (0, 7) and not re.search(r"\btoday\b", where):
+        return None                                  # "Wednesday", said on a Wednesday
+    if not re.search(r"[ap]\.?m\b|\bnoon\b", _squash(part)) and t.hour in (9, 10, 21, 22):
+        return None                                  # "at 9" could be morning or evening
+    return t.isoformat() if _clock_matches(t, _squash(part), t) and _day_matches(t, where, t, now) else None
+
+
 def _shifted(shift, words, orig):
     try:
         shift = int(shift)
@@ -164,7 +214,7 @@ def _day_matches(t, body, orig, now):
         return 0 <= ahead <= 7
     if named or re.search(r"\btomorrow\b", body):
         return False
-    if re.search(r"\btoday\b|\bthis (?:morning|afternoon)\b", body):
+    if re.search(r"\btoday\b|\btonight\b|\bthis (?:morning|afternoon|evening)\b", body):
         return ahead == 0
     return t.date() == orig.astimezone(t.tzinfo).date()       # no day named: the day of the call
 
@@ -252,7 +302,7 @@ def _handle(conn, b, reply_id, plan, text):
         return end("person", f"They want another time, but {why}. The call stays on {booked}.")
     if new is None:
         return _offer(conn, b, state, calendar, None, over, _lead("Happy to find another time.", booked, over), end)
-    fine = new >= now + MIN_NOTICE and cal.bookable(new, now, same_day=True, minutes=state["event_minutes"])[0]
+    fine = new >= now + MIN_NOTICE and cal.bookable(new, now, same_day=True, minutes=state["event_minutes"], asked=True)[0]
     if fine:
         res, detail, moved = _move(conn, b, state, new, over)
         if res == "ok":

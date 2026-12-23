@@ -218,20 +218,35 @@ def busy_except(calendar, start, end, own=None):
     return out
 
 
-def bookable(t, now=None, same_day=False, minutes=None):
+def _hours(value):
+    a, b = (int(x) for x in value.split("-"))
+    return a, b
+
+
+def holidays():
+    """Days we never offer. A prospect may still ask for one."""
+    return {d.strip() for d in config.env("BOOKING_HOLIDAYS", "2026-12-25,2027-01-01,2027-01-26").split(",") if d.strip()}
+
+
+def bookable(t, now=None, same_day=False, minutes=None, asked=False):
     """Code-side check of any time the model passes: weekday, working hours, tomorrow or later, within 30 days.
-    same_day: moving a call that is already booked, which may stay on today."""
+    same_day: moving a call that is already booked, which may stay on today.
+    asked: the prospect named this time. With automatic replies, longer hours count and today is fine with an hour's notice."""
     tz = local_tz()
     now = now or clock()
     a, b, usual, max_days = window()
     minutes = minutes or usual
+    asked = asked and config.env("AUTO_REPLY", "off") == "on"
+    if asked:
+        a, b = _hours(config.env("BOOKING_ASKED_HOURS", "9-22"))
     t = t.astimezone(tz)
     end = t + timedelta(minutes=minutes)
     if t.weekday() >= 5:
         return False, "weekend"
     if t.hour < a or end > t.replace(hour=b, minute=0, second=0, microsecond=0):
         return False, f"outside working hours ({a}:00–{b}:00)"
-    if t <= now or (t.date() <= now.date() and not same_day):
+    notice = timedelta(minutes=config.env_int("BOOKING_ASKED_NOTICE", 60)) if asked and not same_day else timedelta(0)
+    if t <= now or t < now + notice or (t.date() <= now.date() and not same_day and not asked):
         return False, "too soon"
     if t > now + timedelta(days=max_days):
         return False, f"more than {max_days} days out: not bookable yet"
@@ -258,10 +273,10 @@ def next_free(cal, exclude, count=3, now=None, near=None):
     a, b, minutes, max_days = window()
     start = (now + timedelta(days=1)).replace(hour=a, minute=0, second=0, microsecond=0)
     end = now + timedelta(days=max_days)
-    busy = cal.freebusy(start, end)
+    busy, closed = cal.freebusy(start, end), holidays()
     days, t = {}, start
     while t < end:
-        if bookable(t, now)[0] and t.isoformat() not in exclude and not any(
+        if bookable(t, now)[0] and t.date().isoformat() not in closed and t.isoformat() not in exclude and not any(
                 s < t + timedelta(minutes=minutes) and e > t for s, e in busy):
             days.setdefault(t.date(), []).append(t)
         t += timedelta(minutes=minutes)
