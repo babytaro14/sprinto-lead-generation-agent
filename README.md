@@ -1,12 +1,18 @@
 # Lead engine (academic build)
 
+**Live demo: [leadengine-production-40524439.up.railway.app/live](https://leadengine-production-40524439.up.railway.app/live)** · [Evidence and test results](https://leadengine-production-40524439.up.railway.app/evidence)
+
+Anyone can watch without signing in. Conversations marked "Practice" are with invented companies.
+
 A lead discovery and outreach agent for Sprinto (compliance automation), aligned to the five course sessions. [SYSTEM.md](SYSTEM.md) has the one-line pitch, the system map and how DP1–DP7 are answered; [ALIGNMENT.md](ALIGNMENT.md) lists each deck gap and what was built for it.
 
 It reads funding news, researches each company's own site and job board, and scores it on the deck's six signals; every point has a quoted source. 70+ go straight to a Hunter contact and a draft whose claims are checked in code; 40–69 wait for you. You approve and send each email yourself, it learns from your edits and your reasons, and when a prospect says yes a booking agent checks your calendar, proposes times and books the meeting.
 
 **Every email goes to your own inbox** (`REDIRECT_TO` in `outreach.env`). This build never emails a prospect.
 
-## Run it
+## Run it on your own computer
+
+The `127.0.0.1` and `localhost` addresses below work only on the computer that runs the command. The public version is the live demo above.
 
 ```bash
 python3.12 -m venv .venv && .venv/bin/pip install httpx beautifulsoup4 lxml python-dotenv fastapi uvicorn pytest langgraph model2vec playwright
@@ -67,7 +73,7 @@ This writes the graded test report to `reports/test-report.md`: over 380 checks 
 
 ### The public link
 
-The public link, and `demo-day` without `--practice`, write only to the Demo Day inbox. It is hard-coded in `config.py` (`DEMO_INBOX`), no setting can change it, and it is checked again right before every email and invite leaves. To practise, run `demo-day --practice` on your computer: it writes to `REDIRECT_TO`.
+It runs at https://leadengine-production-40524439.up.railway.app/live. The public link, and `demo-day` without `--practice`, write only to the Demo Day inbox. It is hard-coded in `config.py` (`DEMO_INBOX`), no setting can change it, and it is checked again right before every email and invite leaves. To practise, run `demo-day --practice` on your computer: it writes to `REDIRECT_TO`.
 
 Anyone with the link can watch `/live` and `/evidence` without signing in. Contacts' addresses are partly hidden there. Sending, editing, pausing and the full dashboard need the operator's PIN (`access.py`). **Pause everything** stops all email and the reading of replies; what arrives meanwhile is answered after Resume.
 
@@ -78,7 +84,7 @@ Hosting on Railway, with the `railway` command installed and signed in:
 3. `python -m leadengine host-settings` asks for a PIN and copies your keys and Gmail sign-in to Railway without showing them.
 4. In `hosting/`: `railway up --no-gitignore`, then `railway domain`.
 
-A new upload replaces the companies only until the first email is sent. Run one copy only: stop `demo-day` on your computer while the link is up, or both may answer the same reply.
+A new upload replaces the companies only until the first email is sent. After that it only adds new companies and keeps every email, reply and edit. Run one copy only: stop `demo-day` on your computer while the link is up, or both may answer the same reply.
 
 **Edit** opens an editor with bold, colours, lists and links. The server keeps only that formatting (`outreach/rich.py`), checks the plain words behind it, and sends the same words as text and as HTML. The font is Instrument Sans, under the licence in `static/OFL-InstrumentSans.txt`.
 
